@@ -125,6 +125,7 @@ model School {
   deviceTokens           DeviceToken[]
   consentLogs            ClickwrapConsentLog[]
   appFeedbacks           AppFeedback[]
+  supportTickets         SupportTicket[]
   platformNotificationTargets PlatformNotificationTarget[]
 
 
@@ -669,6 +670,8 @@ model Staff {
   chatThreads          ChatThread[]
   deviceTokens         DeviceToken[]
   platformNotificationReads PlatformNotificationRead[]
+  supportTickets       SupportTicket[]
+  supportTicketMessages SupportTicketMessage[]
 
   subjectsTaught    String?                 @map("subjects_taught") @db.VarChar(500)
   subjectAssignments StaffSubjectAssignment[]
@@ -1369,6 +1372,8 @@ model PlatformOwner {
   supportAccessGrants   SupportAccessGrant[]
   schoolStatusHistories SchoolStatusHistory[]
   platformNotifications PlatformNotification[]
+  resolvedSupportTickets SupportTicket[]
+  supportTicketMessages  SupportTicketMessage[]
 
   @@map("platform_owners")
 }
@@ -1628,6 +1633,55 @@ model PlatformNotificationRead {
   @@index([staffId])
   @@map("platform_notification_reads")
 }
+
+model SupportTicket {
+  id              String        @id @default(uuid()) @db.Uuid
+  ticketNumber    String        @unique @map("ticket_number") @db.VarChar(30)
+  schoolId        String        @map("school_id") @db.Uuid
+  createdById     String        @map("created_by_id") @db.Uuid
+  subject         String        @db.VarChar(255)
+  category        String        @db.VarChar(50) // 'TECHNICAL_ISSUE' | 'BILLING' | 'FEATURE_REQUEST' | 'DATA_CORRECTION' | 'OTHER'
+  priority        String        @default("MEDIUM") @db.VarChar(20) // 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'
+  contactEmail    String?       @map("contact_email") @db.VarChar(255)
+  contactPhone    String?       @map("contact_phone") @db.VarChar(20)
+  status          String        @default("OPEN") @db.VarChar(20) // 'OPEN' | 'IN_PROGRESS' | 'RESOLVED' | 'CLOSED'
+  description     String        @db.Text
+  adminResponse   String?       @map("admin_response") @db.Text
+  resolvedAt      DateTime?     @map("resolved_at")
+  resolvedById    String?       @map("resolved_by_id") @db.Uuid
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+
+  school          School        @relation(fields: [schoolId], references: [id], onDelete: Cascade)
+  createdBy       Staff         @relation(fields: [createdById], references: [id], onDelete: Cascade)
+  resolvedBy      PlatformOwner? @relation(fields: [resolvedById], references: [id], onDelete: SetNull)
+  messages        SupportTicketMessage[]
+
+  @@index([schoolId])
+  @@index([status])
+  @@index([priority])
+  @@index([createdAt])
+  @@map("support_tickets")
+}
+
+model SupportTicketMessage {
+  id              String         @id @default(uuid()) @db.Uuid
+  ticketId        String         @map("ticket_id") @db.Uuid
+  senderType      String         @map("sender_type") @db.VarChar(20) // 'SCHOOL' | 'SUPPORT'
+  senderStaffId   String?        @map("sender_staff_id") @db.Uuid
+  senderPlatformId String?       @map("sender_platform_id") @db.Uuid
+  message         String         @db.Text
+  createdAt       DateTime       @default(now()) @map("created_at")
+
+  ticket          SupportTicket  @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  senderStaff     Staff?         @relation(fields: [senderStaffId], references: [id], onDelete: SetNull)
+  senderPlatform  PlatformOwner? @relation(fields: [senderPlatformId], references: [id], onDelete: SetNull)
+
+  @@index([ticketId])
+  @@index([createdAt])
+  @@map("support_ticket_messages")
+}
+
 
 
 

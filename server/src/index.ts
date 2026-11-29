@@ -9,6 +9,7 @@ import { Prisma } from '@prisma/client';
 import prisma from './prisma';
 import { requireAuth, AuthenticatedRequest, getJwtKeys } from './middleware/auth';
 import platformNotificationsRouter from './routes/notifications';
+import supportTicketsRouter from './routes/support-tickets';
 
 dotenv.config();
 
@@ -1297,6 +1298,9 @@ app.patch('/v1/platform/schools/:id/modules/:moduleKey', requireAuth, async (req
 
 // Platform-to-School Notifications
 app.use('/v1/platform/notifications', platformNotificationsRouter);
+
+// School Help & Support Tickets
+app.use('/v1/platform/support-tickets', supportTicketsRouter);
 
 app.listen(PORT, () => {
   console.log(`Veyho Admin backend listening at http://localhost:${PORT}`);

@@ -6,6 +6,7 @@ import { DashboardLayout } from './pages/dashboard/DashboardLayout';
 import { Overview } from './pages/dashboard/Overview';
 import { SchoolRegistry } from './pages/schools/SchoolRegistry';
 import { SupportGrants } from './pages/support/SupportGrants';
+import { SupportTickets } from './pages/support/SupportTickets';
 import { PlatformNotifications } from './pages/notifications/PlatformNotifications';
 
 // Protected Route Guard
@@ -63,6 +64,14 @@ function App() {
             element={
               <LayoutWrapper>
                 <PlatformNotifications />
+              </LayoutWrapper>
+            }
+          />
+          <Route
+            path="/support/tickets"
+            element={
+              <LayoutWrapper>
+                <SupportTickets />
               </LayoutWrapper>
             }
           />

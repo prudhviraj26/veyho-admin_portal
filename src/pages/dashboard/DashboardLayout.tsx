@@ -1,12 +1,14 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useNavigate, useLocation } from 'react-router-dom';
-import { Shield, School, Key, LogOut, Menu, X, Terminal, User as UserIcon, Bell } from 'lucide-react';
+import { Shield, School, Key, LogOut, Menu, X, Terminal, User as UserIcon, Bell, LifeBuoy } from 'lucide-react';
+import { apiClient } from '../../lib/axios';
 
 interface SidebarItem {
   name: string;
   path: string;
   icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
 }
 
 export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -14,12 +16,34 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
   const navigate = useNavigate();
   const location = useLocation();
   const [mobileOpen, setMobileOpen] = useState(false);
+  const [openTicketsCount, setOpenTicketsCount] = useState<number>(0);
   // Subscribe to route transitions via `location.pathname` and read current session flag
   const supportActive = Boolean(location.pathname && localStorage.getItem('shq_support_school_id'));
+
+  useEffect(() => {
+    let mounted = true;
+    const fetchBadge = async () => {
+      try {
+        const res = await apiClient.get('/platform/support-tickets/stats');
+        if (mounted && typeof res.data?.openCount === 'number') {
+          setOpenTicketsCount(res.data.openCount);
+        }
+      } catch {
+        // non-blocking
+      }
+    };
+    fetchBadge();
+    const interval = setInterval(fetchBadge, 30000);
+    return () => {
+      mounted = false;
+      clearInterval(interval);
+    };
+  }, [location.pathname]);
 
   const menuItems: SidebarItem[] = [
     { name: 'Terminal Dashboard', path: '/', icon: Terminal },
     { name: 'School Registry', path: '/schools', icon: School },
+    { name: 'Support Tickets', path: '/support/tickets', icon: LifeBuoy, badge: openTicketsCount },
     { name: 'Notifications', path: '/notifications', icon: Bell },
     { name: 'Support Grants', path: '/support', icon: Key },
   ];
@@ -56,16 +80,23 @@ export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ child
             return (
               <button
                 key={item.name}
-                onClick={() => navigate(item.path)}
-                className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-                  isActive
-                    ? 'bg-zinc-900 text-white border-l-2 border-sky-500 pl-3.5'
-                    : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/50'
-                }`}
-              >
-                <Icon className={`w-4 h-4 ${isActive ? 'text-sky-400' : 'text-zinc-500'}`} />
-                {item.name}
-              </button>
+                  onClick={() => navigate(item.path)}
+                  className={`w-full flex items-center justify-between px-4 py-3 rounded-lg text-sm font-medium transition-all ${
+                    isActive
+                      ? 'bg-zinc-900 text-white border-l-2 border-sky-500 pl-3.5'
+                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/50'
+                  }`}
+                >
+                  <div className="flex items-center gap-3">
+                    <Icon className={`w-4 h-4 ${isActive ? 'text-sky-400' : 'text-zinc-500'}`} />
+                    <span>{item.name}</span>
+                  </div>
+                  {Boolean(item.badge && item.badge > 0) && (
+                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white leading-none">
+                      {item.badge}
+                    </span>
+                  )}
+                </button>
             );
           })}
         </nav>
