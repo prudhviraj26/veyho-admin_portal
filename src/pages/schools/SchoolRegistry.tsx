@@ -83,6 +83,7 @@ export interface SchoolData {
   classCount: number;
   groupId?: string | null;
   admin: {
+    id: string;
     firstName: string;
     lastName: string;
     email: string;
@@ -421,7 +422,10 @@ Link: https://schools.veyho.com/login (or local portal)`;
     setResettingPassword(true);
     setResetError(null);
     try {
-      const res = await apiClient.post(`/platform/schools/${resetSchool.id}/reset-admin-password`);
+      const res = await apiClient.post(`/platform/schools/${resetSchool.id}/reset-admin-password`, {
+        adminStaffId: resetSchool.admin?.id,
+        adminEmail: resetSchool.admin?.email,
+      });
       setResetCredentials({
         temporaryPassword: res.data.temporaryPassword,
         adminName: `${resetSchool.admin?.firstName || ''} ${resetSchool.admin?.lastName || ''}`.trim(),
@@ -927,7 +931,7 @@ Link: https://schools.veyho.com/login (or local portal)`;
                                       >
                                         <GraduationCap className="w-3.5 h-3.5" /> Edit Student Cap
                                       </Menu.Item>
-                                      {s.admin && (
+                                      {s.admin?.id && (
                                         <Menu.Item
                                           onSelect={() => {
                                             setResetSchool(s);
