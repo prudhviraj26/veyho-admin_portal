@@ -1,3 +1,4 @@
+import { settings } from './business';
 import { Router, type Request, type Response } from 'express';
 import { Prisma } from '@prisma/client';
 import prisma from './prisma';
@@ -44,6 +45,31 @@ function route(fn: (req: Request, res: Response) => Promise<unknown>) {
   };
 }
 subscriptions.get(
+  '/reminders',
+  route(async (_req, res) => {
+    const { reminderDays } = await settings();
+    const now = today();
+    const schools = await prisma.schoolRegistry.findMany({
+      select: {
+        licenses: {
+          take: 1,
+          orderBy: { revision: 'desc' },
+          select: { start: true, end: true, action: true },
+        },
+      },
+    });
+    const count = schools.filter(
+      ({ licenses: [l] }) =>
+        l &&
+        l.action !== 'Cancel' &&
+        l.start <= now &&
+        l.end >= now &&
+        l.end.getTime() <= now.getTime() + day * reminderDays,
+    ).length;
+    res.json({ count, reminderDays });
+  }),
+);
+subscriptions.get(
   '/',
   route(async (_req, res) => {
     const [plans, schools] = await prisma.$transaction([
@@ -60,8 +86,10 @@ subscriptions.get(
       }),
     ]);
     const now = today();
+    const { reminderDays } = await settings();
     res.json({
       plans,
+      reminderDays,
       today: now,
       schools: schools.map(({ licenses, ...school }) => {
         const license = licenses[0] ?? null;
@@ -74,7 +102,7 @@ subscriptions.get(
               ? 'Scheduled'
               : license.end < now
                 ? 'Expired'
-                : remaining !== null && remaining <= 30
+                : remaining !== null && remaining <= reminderDays
                   ? 'Due soon'
                   : 'Active';
         return { ...school, license, state, remaining };
@@ -115,12 +143,9 @@ subscriptions.post(
       !/^\d{1,10}(?:\.\d{1,2})?$/.test(price) ||
       (seats !== null && (!Number.isInteger(seats) || seats < 1 || seats > 2147483647))
     )
-      return res
-        .status(400)
-        .json({
-          error:
-            'Enter a plan name, term of 1 to 60 months, INR price and optional positive seat limit.',
-        });
+      return res.status(400).json({
+        error: 'Enter a plan name, term of 1 to 60 months, INR price and optional positive seat limit.',
+      });
     const plan = await prisma.subscriptionPlan.create({
       data: { name: name.trim(), months, price, seats, createdBy: res.locals.owner.id },
     });

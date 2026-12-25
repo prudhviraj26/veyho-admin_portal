@@ -8,6 +8,8 @@ import { Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
 export const Login: React.FC = () => {
   const { login, isAuthenticated } = useAuth();
   const navigate = useNavigate();
+  const [code, setCode] = useState('');
+  const [challenge, setChallenge] = useState(false);
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [showPassword, setShowPassword] = useState(false);
@@ -33,16 +35,28 @@ export const Login: React.FC = () => {
         email: email.trim(),
         password,
         platform: 'web',
+        code,
       });
 
+      if (res.data.recovered) {
+        setChallenge(false);
+        setCode('');
+        setPassword('');
+        setError('Recovery complete. Sign in again and set up a new authenticator.');
+        return;
+      }
+      if (res.data.requiresCode) {
+        setChallenge(true);
+        return;
+      }
       const { user, accessToken } = res.data;
 
       // Verify the user is a platform owner
-      if (user.role === 'platform_owner' || user.roles.includes('platform_owner')) {
+      if (['platform_owner', 'sales', 'support', 'finance'].includes(user.role)) {
         login(accessToken, user);
         navigate('/', { replace: true });
       } else {
-        setError('Unauthorized. Only Veyho Platform Owners can access this portal.');
+        setError('Unauthorized. Only authorized team members can access this portal.');
       }
     } catch (err: unknown) {
       setError(getApiErrorMessage(err, 'Invalid email or password'));
@@ -132,6 +146,21 @@ export const Login: React.FC = () => {
               </button>
             </div>
           </div>
+          {challenge && (
+            <label className="block">
+              Authenticator code or single-use recovery code
+              <input
+                autoFocus
+                required
+                autoComplete="one-time-code"
+                inputMode="text"
+                pattern="[0-9]{6}|[A-Fa-f0-9]{32}"
+                className="field w-full mt-2"
+                value={code}
+                onChange={(e) => setCode(e.target.value)}
+              />
+            </label>
+          )}
           <button disabled={loading} className="cta w-full h-12">
             {loading ? (
               <>

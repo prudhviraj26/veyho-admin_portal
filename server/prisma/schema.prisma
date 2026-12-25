@@ -108,3 +108,106 @@ model LicenseRevision {
   @@unique([schoolId,revision])
   @@map("license_revisions")
 }
+
+model Invoice {
+  id String @id @default(uuid()) @db.Uuid
+  number Int @unique @default(autoincrement())
+  revisionId String @unique @db.Uuid @map("revision_id")
+  schoolId String @db.Uuid @map("school_id")
+  school String
+  issuer String
+  plan String
+  fromDate DateTime @db.Date @map("from_date")
+  through DateTime @db.Date
+  issued DateTime @db.Date
+  due DateTime @db.Date
+  amount Decimal @db.Decimal(12,2)
+  ownerId String @map("owner_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  payments Collection[]
+  taxRate Decimal @default(0) @db.Decimal(5,2) @map("tax_rate")
+  tax Decimal @default(0) @db.Decimal(12,2)
+  corrections Correction[]
+  links Checkout[]
+  @@map("invoices")
+}
+model Collection {
+  id String @id @db.Uuid
+  invoiceId String @db.Uuid @map("invoice_id")
+  invoice Invoice @relation(fields:[invoiceId], references:[id])
+  amount Decimal @db.Decimal(12,2)
+  method String
+  reference String?
+  paid DateTime @db.Date
+  ownerId String @map("owner_id") @db.Uuid
+  createdAt DateTime @default(now()) @map("created_at")
+  @@unique([method,reference])
+  @@index([invoiceId])
+  reversal Correction?
+  @@map("collections")
+}
+model PortalSettings {
+  id Int @id
+  issuer String
+  dueDays Int @map("due_days")
+  taxRate Decimal @default(0) @db.Decimal(5,2) @map("tax_rate")
+  reminderDays Int @map("reminder_days")
+  changedBy String @db.Uuid @map("changed_by")
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@map("portal_settings")
+}
+model PortalMember {
+  id String @id @default(uuid()) @db.Uuid
+  firstName String @map("first_name")
+  lastName String @map("last_name")
+  email String @unique
+  passwordHash String @map("password_hash")
+  role String
+  status String @default("active")
+  sponsor String @db.Uuid
+  updatedAt DateTime @updatedAt @map("updated_at")
+  @@map("portal_members")
+}
+model SecondFactor {
+  id String @id @db.Uuid
+  encrypted String
+  active Boolean @default(false)
+  recovery String?
+  counter Int @default(0)
+  @@map("second_factors")
+}
+
+model Correction {
+ id String @id @db.Uuid
+ number Int @unique @default(autoincrement())
+ invoiceId String @map("invoice_id") @db.Uuid
+ invoice Invoice @relation(fields:[invoiceId],references:[id])
+ paymentId String? @unique @map("payment_id") @db.Uuid
+ payment Collection? @relation(fields:[paymentId],references:[id])
+ kind String
+ amount Decimal @db.Decimal(12,2)
+ reason String
+ ownerId String @db.Uuid @map("owner_id")
+ createdAt DateTime @default(now()) @map("created_at")
+ @@index([invoiceId])
+ @@map("corrections")
+}
+model Checkout {
+ id String @id @default(uuid()) @db.Uuid
+ invoiceId String @db.Uuid @map("invoice_id")
+ invoice Invoice @relation(fields:[invoiceId],references:[id])
+ ownerId String @db.Uuid @map("owner_id")
+ amount Decimal @db.Decimal(12,2)
+ externalId String? @map("external_id") @unique
+ url String?
+ state String
+ createdAt DateTime @default(now()) @map("created_at")
+ updatedAt DateTime @updatedAt @map("updated_at")
+ @@map("checkouts")
+}
+model RenewalNotice {
+ revisionId String @id @db.Uuid @map("revision_id")
+ status String
+ createdAt DateTime @default(now()) @map("created_at")
+ @@map("renewal_notices")
+}

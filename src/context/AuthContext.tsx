@@ -49,7 +49,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         if (token !== localStorage.getItem('shq_token')) return;
         if (
           res.data?.user &&
-          (res.data.user.role === 'platform_owner' || res.data.user.roles.includes('platform_owner'))
+          ['platform_owner', 'sales', 'support', 'finance'].includes(res.data.user.role)
         ) {
           setUser(res.data.user);
         } else {
@@ -73,7 +73,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       const res = await apiClient.get('/auth/me');
       if (res.data && res.data.user) {
         // Double check platform owner role
-        if (res.data.user.role === 'platform_owner' || res.data.user.roles.includes('platform_owner')) {
+        if (['platform_owner', 'sales', 'support', 'finance'].includes(res.data.user.role)) {
           setUser(res.data.user);
         } else {
           setUser(null);

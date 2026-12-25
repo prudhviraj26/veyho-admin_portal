@@ -1,3 +1,4 @@
+import { useAuth } from '../../context/AuthContext';
 import { useState, useEffect, useRef, type FormEvent } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, RefreshCw, X } from 'lucide-react';
@@ -31,7 +32,7 @@ type School = {
   state: string;
   license: License | null;
 };
-type Data = { plans: Plan[]; schools: School[]; today: string };
+type Data = { reminderDays: number; plans: Plan[]; schools: School[]; today: string };
 type Action = 'Create plan' | 'Retire plan' | 'Assign' | 'Renew' | 'Cancel' | 'History';
 const states = ['Active', 'Due soon', 'Scheduled', 'Expired', 'Cancelled', 'Unassigned'];
 const date = (s: string) =>
@@ -62,11 +63,12 @@ function expiry(start: string, plan: Plan, previous?: License | null) {
   return date(target.toISOString());
 }
 export function Subscriptions() {
+  const owner = useAuth().user?.role === 'platform_owner';
   const [params, setParams] = useSearchParams();
   const [data, setData] = useState<Data>();
   const [tab, setTab] = useState('Licenses');
   const [query, search] = useState('');
-  const [filter, setFilter] = useState('');
+  const [filter, setFilter] = useState(params.get('status') || '');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -162,6 +164,7 @@ export function Subscriptions() {
           note: form.get('note'),
         });
       dialog.current?.close();
+      window.dispatchEvent(new Event('subscriptions-changed'));
       setNotice('Changes saved.');
       reload((n) => n + 1);
     } catch (e) {
@@ -221,7 +224,11 @@ export function Subscriptions() {
                 }}
               >
                 <span className="muted">
-                  {k === 'Active' ? 'Active licenses' : k === 'Due soon' ? 'Due within 30 days' : k}
+                  {k === 'Active'
+                    ? 'Active licenses'
+                    : k === 'Due soon'
+                      ? 'Due within ' + data.reminderDays + ' days'
+                      : k}
                 </span>
                 <span
                   className={
@@ -308,9 +315,11 @@ export function Subscriptions() {
                     Show all schools
                   </button>
                 )}
-                <Link className="ml-auto text-primary" to="/operations">
-                  Sync registry
-                </Link>
+                {owner && (
+                  <Link className="ml-auto text-primary" to="/operations">
+                    Sync registry
+                  </Link>
+                )}
               </div>
               {!available.length && (
                 <p className="px-4 pb-4 text-amber-800">Create a plan to start assigning licenses.</p>
@@ -334,9 +343,13 @@ export function Subscriptions() {
                       return (
                         <tr key={s.id} className="border-t">
                           <td className="p-4">
-                            <Link className="font-semibold text-primary" to={'/schools/' + s.id}>
-                              {s.name}
-                            </Link>
+                            {!owner ? (
+                              s.name
+                            ) : (
+                              <Link className="font-semibold text-primary" to={'/schools/' + s.id}>
+                                {s.name}
+                              </Link>
+                            )}
                             <p className="text-xs text-slate-500">{s.status}</p>
                           </td>
                           <td className="p-4">

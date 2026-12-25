@@ -5,6 +5,7 @@
   "main": "dist/index.js",
   "scripts": {
     "build": "tsc",
+    "preview:business":"npm run build && node scripts/preview.cjs",
     "test:portal": "node --test test/portal.test.cjs",
     "start": "node dist/index.js",
     "predev": "node scripts/local-management.cjs",

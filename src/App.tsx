@@ -1,3 +1,6 @@
+import { landing, permitted } from './access';
+import { useLocation } from 'react-router-dom';
+const Business = React.lazy(() => import('./pages/dashboard/Business'));
 import { Subscriptions } from './pages/dashboard/Subscriptions';
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
@@ -13,7 +16,8 @@ import { PlatformNotifications } from './pages/notifications/PlatformNotificatio
 
 // Protected Route Guard
 const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { isAuthenticated, loading } = useAuth();
+  const { pathname } = useLocation();
+  const { isAuthenticated, loading, user } = useAuth();
 
   if (loading) {
     return (
@@ -27,6 +31,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
     return <Navigate to="/login" replace />;
   }
 
+  if (!permitted(user?.role, pathname)) return <Navigate replace to={landing(user?.role)} />;
   return <>{children}</>;
 };
 
@@ -101,6 +106,19 @@ function App() {
               </LayoutWrapper>
             }
           />
+          {['billing', 'insights', 'team', 'settings', 'security'].map((page) => (
+            <Route
+              key={page}
+              path={'/' + page}
+              element={
+                <LayoutWrapper>
+                  <React.Suspense fallback="Loading...">
+                    <Business key={page} page={page} />
+                  </React.Suspense>
+                </LayoutWrapper>
+              }
+            />
+          ))}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </Router>

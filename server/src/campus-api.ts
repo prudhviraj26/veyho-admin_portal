@@ -11,7 +11,7 @@ if (endpoint.protocol !== 'https:' && !['localhost', '127.0.0.1'].includes(endpo
 const secret = process.env.PLATFORM_BRIDGE_SECRET;
 if (!secret || secret.length < 48) throw new Error('Configure PLATFORM_BRIDGE_SECRET');
 
-async function campus(owner: string, path: string, method = 'GET', body?: unknown) {
+export async function campus(owner: string, path: string, method = 'GET', body?: unknown) {
   const url = new URL('/v1/internal/platform' + path, endpoint.origin);
   if (!url.pathname.startsWith('/v1/internal/platform/')) throw new Error('Invalid path');
   const token = jwt.sign(
@@ -143,6 +143,14 @@ export async function operations(req: AuthenticatedRequest, res: Response) {
       where: { id: { in: [...new Set(actions.map((a) => a.ownerId))] } },
       select: { id: true, firstName: true, lastName: true },
     });
+    const missing = actions.map((a) => a.ownerId).filter((id) => !owners.some((o) => o.id === id));
+    if (missing.length)
+      owners.push(
+        ...(await prisma.portalMember.findMany({
+          where: { id: { in: missing } },
+          select: { id: true, firstName: true, lastName: true },
+        })),
+      );
     const names = new Map(owners.map((o) => [o.id, o.firstName + ' ' + o.lastName]));
     return res.json({
       actions: actions.map((a) => ({ ...a, owner: names.get(a.ownerId) || a.ownerId })),
@@ -159,7 +167,9 @@ export async function platformRequest(req: AuthenticatedRequest, res: Response) 
   if (!owner) return res.sendStatus(401);
   if (
     !['GET', 'POST', 'PATCH'].includes(req.method) ||
-    !/^\/(schools|support-access|support-tickets|notifications)(\/[a-zA-Z0-9_-]+)*\/?$/.test(req.path)
+    !/^\/(schools|support-access|support-tickets|notifications|adoption)(\/[a-zA-Z0-9_-]+)*\/?$/.test(
+      req.path,
+    )
   )
     return res.sendStatus(404);
   try {
@@ -169,7 +179,7 @@ export async function platformRequest(req: AuthenticatedRequest, res: Response) 
         : await prisma.platformAction.create({
             data: { ownerId: owner, method: req.method, path: req.path },
           });
-    const response = await campus(owner, req.url, req.method, req.body);
+    const response = await campus(res.locals.owner.sponsor ?? owner, req.url, req.method, req.body);
 
     const payload = response.headers.get('content-type')?.includes('application/json')
       ? await response.json().catch(() => undefined)
@@ -186,12 +196,10 @@ export async function platformRequest(req: AuthenticatedRequest, res: Response) 
       response.status === 404 &&
       ['/schools', '/support-tickets/stats', '/support-access/active'].includes(req.path)
     ) {
-      return res
-        .status(502)
-        .json({
-          error:
-            'The Campus management routes are missing. Check CAMPUS_API_ORIGIN and the Campus API deployment.',
-        });
+      return res.status(502).json({
+        error:
+          'The Campus management routes are missing. Check CAMPUS_API_ORIGIN and the Campus API deployment.',
+      });
     }
     if (response.status === 401 || response.status === 403)
       return res.status(502).json({

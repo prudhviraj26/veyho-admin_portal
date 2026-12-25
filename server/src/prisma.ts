@@ -9,7 +9,11 @@ const connectionString = process.env.PLATFORM_DATABASE_URL;
 if (!connectionString || new URL(connectionString).pathname === '/campus') {
   throw new Error('Configure a dedicated PLATFORM_DATABASE_URL');
 }
-const pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 10000 });
+const pool = new Pool({
+  connectionString,
+  max: process.env.ADMIN_SINGLE_CONNECTION === '1' ? 1 : 5,
+  connectionTimeoutMillis: 10000,
+});
 const adapter = new PrismaPg(pool);
 
 const prisma = new PrismaClient({ adapter });

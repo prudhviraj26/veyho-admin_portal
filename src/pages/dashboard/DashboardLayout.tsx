@@ -1,6 +1,12 @@
+import { permitted } from '../../access';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { Link, NavLink, useLocation } from 'react-router-dom';
 import {
+  Receipt,
+  ChartColumn,
+  Users,
+  Settings,
+  ShieldCheck,
   CreditCard,
   Activity,
   LayoutDashboard,
@@ -22,10 +28,15 @@ const links = [
   ['Dashboard', '/', LayoutDashboard],
   ['Schools', '/schools', School],
   ['Subscriptions', '/subscriptions', CreditCard],
+  ['Billing', '/billing', Receipt],
+  ['Insights', '/insights', ChartColumn],
   ['Support tickets', '/support/tickets', Ticket],
   ['Support access', '/support', KeyRound],
   ['Notifications', '/notifications', Megaphone],
   ['Operations', '/operations', Activity],
+  ['Team', '/team', Users],
+  ['Settings', '/settings', Settings],
+  ['Security', '/security', ShieldCheck],
 ] as const;
 
 type Result = { id: string; name: string };
@@ -48,6 +59,30 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
     }
   }
   const location = useLocation();
+  const [due, setDue] = useState<{ count: number; reminderDays: number }>();
+  useEffect(() => {
+    if (!['sales', 'platform_owner'].includes(user?.role || '')) return;
+    let live = true;
+    const load = () =>
+      apiClient
+        .get('/subscriptions/reminders')
+        .then((r) => {
+          if (live) setDue(r.data);
+        })
+        .catch(() => {
+          if (live) setDue(undefined);
+        });
+    load();
+    const timer = setInterval(load, 300000);
+    window.addEventListener('subscriptions-changed', load);
+    return () => {
+      live = false;
+      clearInterval(timer);
+      window.removeEventListener('subscriptions-changed', load);
+    };
+  }, [user?.role, location.pathname]);
+  const owner = user?.role === 'platform_owner';
+  const support = owner || user?.role === 'support';
   const [compact, collapse] = useState(false);
   const [stats, setStats] = useState<Stats>();
   const [query, search] = useState('');
@@ -59,6 +94,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
   const tools = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
+    if (!support) return;
     let alive = true;
     const refresh = () =>
       apiClient
@@ -75,7 +111,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       alive = false;
       clearInterval(timer);
     };
-  }, []);
+  }, [support]);
   useEffect(() => {
     setPopup('');
     drawer.current?.close();
@@ -90,6 +126,7 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
       if (e.key === 'Escape') setPopup('');
       if (
         (e.ctrlKey || e.metaKey) &&
+        owner &&
         e.key === 'k' &&
         !document.querySelector('dialog[open], .fixed.inset-0')
       ) {
@@ -161,31 +198,33 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
             </span>
           )}
         </Link>
-        {links.map(([name, path, Icon], i) => (
-          <div key={path}>
-            {(i === 0 || i === 3) && !small && (
-              <p className="text-xs font-semibold uppercase tracking-widest px-3 mb-3 text-slate-400">
-                {i ? 'Operations' : 'Workspace'}
-              </p>
-            )}
-            <NavLink
-              to={path}
-              end={path !== '/schools'}
-              title={name}
-              className={({ isActive }) =>
-                'flex items-center gap-3 px-3 py-3 rounded-lg font-medium ' +
-                (isActive ? 'bg-primary text-white' : 'hover:bg-white/10') +
-                (i === 2 ? ' mb-8' : ' mb-1')
-              }
-            >
-              <Icon size={19} />
-              {!small && name}
-              {!small && i === 3 && !!stats?.openCount && (
-                <span className="ml-auto rounded-md bg-white/15 px-2">{stats.openCount}</span>
+        {links
+          .filter(([, path]) => permitted(user?.role, path))
+          .map(([name, path, Icon], i) => (
+            <div key={path}>
+              {(i === 0 || path === '/support/tickets') && !small && (
+                <p className="text-xs font-semibold uppercase tracking-widest px-3 mb-3 text-slate-400">
+                  {i ? 'Operations' : 'Workspace'}
+                </p>
               )}
-            </NavLink>
-          </div>
-        ))}
+              <NavLink
+                to={path}
+                end={path !== '/schools'}
+                title={name}
+                className={({ isActive }) =>
+                  'flex items-center gap-3 px-3 py-3 rounded-lg font-medium ' +
+                  (isActive ? 'bg-primary text-white' : 'hover:bg-white/10') +
+                  (path === '/insights' ? ' mb-8' : ' mb-1')
+                }
+              >
+                <Icon size={19} />
+                {!small && name}
+                {!small && path === '/support/tickets' && !!stats?.openCount && (
+                  <span className="ml-auto rounded-md bg-white/15 px-2">{stats.openCount}</span>
+                )}
+              </NavLink>
+            </div>
+          ))}
         <button
           className="mt-auto flex items-center gap-3 p-3 hover:text-white"
           title="Sign out"
@@ -228,30 +267,34 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           >
             <PanelLeft size={20} />
           </button>
-          <button
-            aria-label="Search schools and tickets"
-            className="flex gap-3 items-center sm:w-80 sm:rounded-lg sm:px-3 sm:py-2 sm:bg-slate-50 sm:border text-slate-500"
-            onClick={() => dialog.current?.showModal()}
-          >
-            <Search size={17} />
-            <span className="hidden sm:block">Search schools or tickets</span>
-            <kbd className="hidden sm:block ml-auto text-xs">Ctrl K</kbd>
-          </button>
+          {owner && (
+            <button
+              aria-label="Search schools and tickets"
+              className="flex gap-3 items-center sm:w-80 sm:rounded-lg sm:px-3 sm:py-2 sm:bg-slate-50 sm:border text-slate-500"
+              onClick={() => dialog.current?.showModal()}
+            >
+              <Search size={17} />
+              <span className="hidden sm:block">Search schools or tickets</span>
+              <kbd className="hidden sm:block ml-auto text-xs">Ctrl K</kbd>
+            </button>
+          )}
           <div ref={tools} className="relative ml-auto flex items-center gap-4">
             <span className="hidden xl:block text-xs rounded-md border px-2 py-1 text-slate-600">
               {import.meta.env.MODE}
             </span>
-            <button
-              className="relative"
-              aria-label="Support alerts"
-              aria-expanded={popup === 'alerts'}
-              onClick={() => setPopup(popup === 'alerts' ? '' : 'alerts')}
-            >
-              <Bell size={20} />
-              {!!stats?.urgentCount && (
-                <span className="absolute right-0 top-0 h-2 w-2 rounded-full bg-red-500" />
-              )}
-            </button>
+            {support && (
+              <button
+                className="relative"
+                aria-label="Support alerts"
+                aria-expanded={popup === 'alerts'}
+                onClick={() => setPopup(popup === 'alerts' ? '' : 'alerts')}
+              >
+                <Bell size={20} />
+                {!!stats?.urgentCount && (
+                  <span className="absolute right-0 top-0 h-2 w-2 rounded-full bg-red-500" />
+                )}
+              </button>
+            )}
             <button
               className="flex items-center gap-2 border-l pl-4"
               aria-label="Account"
@@ -311,6 +354,15 @@ export function DashboardLayout({ children }: { children: ReactNode }) {
           >
             Support session active &middot; Exit session
           </button>
+        )}
+        {!!due?.count && location.pathname !== '/subscriptions' && (
+          <Link
+            className="print:hidden block bg-amber-50 text-amber-900 px-6 py-3 hover:underline"
+            to="/subscriptions?status=Due%20soon"
+          >
+            {due.count} {due.count === 1 ? 'license expires' : 'licenses expire'} within{' '}
+            {due.reminderDays} days. Review renewals &rarr;
+          </Link>
         )}
         <main className="max-w-[1600px] mx-auto p-4 lg:p-8">{children}</main>
       </div>

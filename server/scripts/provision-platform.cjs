@@ -45,6 +45,12 @@ async function main() {
     const secret = randomBytes(48).toString('hex');
     await to.query("CREATE ROLE veyho_platform_app LOGIN PASSWORD '" + password + "'");
     await to.query(`
+GRANT SELECT, INSERT ON invoices, collections TO veyho_platform_app;
+GRANT USAGE ON SEQUENCE invoices_number_seq TO veyho_platform_app;
+GRANT SELECT, INSERT, UPDATE ON portal_settings, portal_members, second_factors TO veyho_platform_app;
+GRANT SELECT, INSERT ON corrections TO veyho_platform_app;
+GRANT USAGE ON SEQUENCE corrections_number_seq TO veyho_platform_app;
+GRANT SELECT, INSERT, UPDATE ON checkouts, renewal_notices TO veyho_platform_app;
       GRANT CONNECT ON DATABASE admin TO veyho_platform_app;
       GRANT USAGE ON SCHEMA public TO veyho_platform_app;
       GRANT SELECT ON platform_owners TO veyho_platform_app;

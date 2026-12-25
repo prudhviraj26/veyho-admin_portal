@@ -40,6 +40,22 @@ export function Operations() {
   const [result, setResult] = useState('');
   const [page, setPage] = useState(1);
   const [revision, reload] = useState(0);
+  const [delivery, setDelivery] = useState<{
+    enabled: boolean;
+    notices: { revisionId: string; school?: string; status: string; createdAt: string }[];
+  } | null>();
+  useEffect(() => {
+    const controller = new AbortController();
+    apiClient
+      .get('/operations/notices', { signal: controller.signal })
+      .then((r) => {
+        if (!controller.signal.aborted) setDelivery(r.data);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setDelivery(null);
+      });
+    return () => controller.abort();
+  }, [revision]);
   useEffect(() => {
     const controller = new AbortController();
     let timer: number;
@@ -142,6 +158,30 @@ export function Operations() {
           </dl>
         )}
       </section>
+      <details className="panel p-5">
+        <summary className="cursor-pointer font-semibold">
+          Campus renewal notices &middot;{' '}
+          {delivery === undefined
+            ? 'Loading'
+            : delivery === null
+              ? 'Unavailable'
+              : delivery.enabled
+                ? 'Enabled'
+                : 'Off'}
+        </summary>
+        <p className="muted my-3">
+          The last 30 delivery attempts to school administrators. Check unconfirmed deliveries in
+          Notifications before sending another notice.
+        </p>
+        {delivery?.notices.map((n) => (
+          <div key={n.revisionId} className="flex flex-wrap gap-4 py-3 border-t">
+            <span className="mr-auto">{n.school || n.revisionId}</span>
+            <span>{time(n.createdAt)}</span>
+            <strong>{n.status}</strong>
+          </div>
+        ))}
+        {delivery && !delivery.notices.length && <p>No automated notices yet.</p>}
+      </details>
       <section className="panel overflow-hidden">
         <div className="p-5 space-y-3">
           <h2 className="section-title">Admin activity</h2>

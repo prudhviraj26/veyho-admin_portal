@@ -72,3 +72,9 @@ main [class*='fixed inset-0']:has(> div.relative) > div.relative {
 dialog::backdrop {
   background: #08173380;
 }
+
+@media print {
+ body:has(.business-dialog[open]) :is(aside,header,main > div > :not(dialog)) {display:none!important}
+ .business-dialog[open] {position:static;max-height:none;width:100%;overflow:visible;margin:0}
+ .business-dialog::backdrop {background:transparent}
+}

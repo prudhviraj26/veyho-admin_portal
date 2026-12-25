@@ -1,3 +1,7 @@
+import { startNotices, enabled as noticesEnabled } from './notices';
+import { startCollections } from './ledger';
+import { business, businessInstalled } from './business';
+import { security, verify, recover } from './security';
 import { subscriptions } from './subscriptions';
 import { operations, platformRequest, syncNow } from './campus-api';
 import express from 'express';
@@ -19,7 +23,7 @@ const LOGIN_MAX_ATTEMPTS = 10;
 const loginAttemptsByIp = new Map<string, { count: number; resetAt: number }>();
 
 function rateLimitLogin(req: express.Request, res: express.Response, next: express.NextFunction) {
-  const ip = req.ip || req.socket.remoteAddress || 'unknown';
+  const ip = req.baseUrl + ':' + (req.ip || req.socket.remoteAddress || 'unknown');
   const now = Date.now();
   const entry = loginAttemptsByIp.get(ip);
 
@@ -91,9 +95,12 @@ app.post('/v1/auth/login', rateLimitLogin, async (req, res) => {
     }
 
     const emailLower = email.trim().toLowerCase();
-    const platformOwner = await prisma.platformOwner.findUnique({
-      where: { email: emailLower },
-    });
+    const primary = await prisma.platformOwner.findUnique({ where: { email: emailLower } });
+    const ready = await businessInstalled();
+    const member =
+      primary || !ready ? null : await prisma.portalMember.findUnique({ where: { email: emailLower } });
+    const platformOwner = primary ?? member;
+    const role = member?.role ?? 'platform_owner';
 
     if (!platformOwner || platformOwner.status !== 'active') {
       return res.status(401).json({ error: 'Invalid credentials or access denied' });
@@ -107,14 +114,31 @@ app.post('/v1/auth/login', rateLimitLogin, async (req, res) => {
       return res.status(401).json({ error: 'Invalid credentials' });
     }
 
+    const factor = !ready
+      ? null
+      : await prisma.secondFactor.findUnique({
+          where: { id: platformOwner.id },
+          select: { active: true },
+        });
+    if (factor?.active) {
+      if (!req.body.code) return res.json({ requiresCode: true });
+      if (
+        typeof req.body.code === 'string' &&
+        /^[a-f0-9]{32}$/i.test(req.body.code) &&
+        (await recover(platformOwner.id, req.body.code, !!primary, platformOwner.updatedAt))
+      )
+        return res.json({ recovered: true });
+      if (!(await verify(platformOwner.id, req.body.code)))
+        return res.status(401).json({ error: 'Use a fresh authenticator code.' });
+    }
     // Only the portal accepts this access token.
     const tokenPayload = {
       id: platformOwner.id,
       sub: platformOwner.id,
       email: platformOwner.email,
-      isPlatformOwner: true,
-      roles: ['platform_owner'],
-      role: 'platform_owner',
+      isPlatformOwner: !!primary,
+      roles: [role],
+      role,
       type: 'access',
       version: platformOwner.updatedAt.getTime(),
     };
@@ -132,8 +156,8 @@ app.post('/v1/auth/login', rateLimitLogin, async (req, res) => {
         firstName: platformOwner.firstName,
         lastName: platformOwner.lastName,
         email: platformOwner.email,
-        role: 'platform_owner',
-        roles: ['platform_owner'],
+        role,
+        roles: [role],
       },
     });
   } catch (error) {
@@ -143,26 +167,53 @@ app.post('/v1/auth/login', rateLimitLogin, async (req, res) => {
 });
 
 app.get('/v1/auth/me', requireAuth, (_req, res) => {
-  const { id, firstName, lastName, email } = res.locals.owner;
+  const { id, firstName, lastName, email, role } = res.locals.owner;
   res.json({
-    user: { id, firstName, lastName, email, role: 'platform_owner', roles: ['platform_owner'] },
+    user: { id, firstName, lastName, email, role, roles: [role] },
   });
 });
 
 app.post('/v1/auth/logout-all', requireAuth, async (_req, res) => {
   const { id, updatedAt } = res.locals.owner;
   try {
-    await prisma.platformOwner.updateMany({
+    const update = {
       where: { id, updatedAt },
       data: { updatedAt: new Date(Math.max(Date.now(), updatedAt.getTime() + 1)) },
-    });
+    };
+    if (res.locals.owner.role === 'platform_owner') await prisma.platformOwner.updateMany(update);
+    else await prisma.portalMember.updateMany(update);
     res.json({ success: true });
   } catch {
     res.status(503).json({ error: 'Could not revoke sessions. Try again.' });
   }
 });
 
+app.use('/v1/business', requireAuth, business);
+app.use(
+  '/v1/security',
+  requireAuth,
+  (req, res, next) => (req.method === 'GET' ? next() : rateLimitLogin(req, res, next)),
+  security,
+);
 app.use('/v1/subscriptions', requireAuth, subscriptions);
+app.get('/v1/operations/notices', requireAuth, async (_req, res) => {
+  try {
+    const notices = await prisma.renewalNotice.findMany({ orderBy: { createdAt: 'desc' }, take: 30 });
+    const licenses = await prisma.licenseRevision.findMany({
+      where: { id: { in: notices.map((n) => n.revisionId) } },
+      include: { school: true },
+    });
+    res.json({
+      enabled: noticesEnabled,
+      notices: notices.map((n) => ({
+        ...n,
+        school: licenses.find((l) => l.id === n.revisionId)?.school.name,
+      })),
+    });
+  } catch {
+    res.status(503).json({ error: 'Renewal notice history unavailable.' });
+  }
+});
 app.get('/v1/operations', requireAuth, operations);
 app.post('/v1/operations/sync', requireAuth, syncNow);
 
@@ -172,6 +223,8 @@ app.post('/v1/auth/logout', (req, res) => {
 
 app.use('/v1/platform', requireAuth, platformRequest);
 
-app.listen(PORT, () => {
+startCollections();
+startNotices();
+app.listen(Number(PORT), process.env.ADMIN_BIND_HOST || '0.0.0.0', () => {
   console.log(`Veyho Admin backend listening at http://localhost:${PORT}`);
 });
