@@ -1,183 +1,231 @@
-import React, { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { School, Key, Activity, ArrowRight, ShieldCheck, Clock } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { School, Users, Ticket, KeyRound, Plus, ArrowUpRight, ChevronRight } from 'lucide-react';
 import { apiClient } from '../../lib/axios';
+import type { SchoolData } from '../schools/SchoolRegistry';
 
-export const Overview: React.FC = () => {
-  const navigate = useNavigate();
-  const [stats, setStats] = useState({
-    schoolsCount: 0,
-    activeGrantsCount: 0,
-    securityAuditsPassed: true,
-  });
-  const [loading, setLoading] = useState(true);
+const states = ['ACTIVE', 'PAUSED', 'ARCHIVED', 'DELETED', 'PURGED'] as const;
+const colors = ['#2267db', '#f2aa31', '#8498b8', '#e56073', '#52617a'];
+type Data = {
+  message: string;
+  schools?: SchoolData[];
+  tickets?: { openCount: number; urgentCount: number };
+  grants?: number;
+};
 
+export function Overview() {
+  const [data, setData] = useState<Data>();
+  const [attempt, retry] = useState(0);
   useEffect(() => {
-    const fetchStats = async () => {
-      try {
-        const schoolsRes = await apiClient.get('/platform/schools').catch(() => ({ data: [] }));
-        const activeGrantsRes = await apiClient.get('/platform/support-access/active').catch(() => ({ data: [] }));
-        
-        setStats({
-          schoolsCount: Array.isArray(schoolsRes.data) ? schoolsRes.data.length : 0,
-          activeGrantsCount: Array.isArray(activeGrantsRes.data) ? activeGrantsRes.data.length : 0,
-          securityAuditsPassed: true,
+    let alive = true;
+    setData(undefined);
+    Promise.allSettled([
+      apiClient.get('/platform/schools'),
+      apiClient.get('/platform/support-tickets/stats'),
+      apiClient.get('/platform/support-access/active'),
+    ]).then(([schools, tickets, grants]) => {
+      if (alive)
+        setData({
+          message:
+            [schools, tickets, grants].find((r): r is PromiseRejectedResult => r.status === 'rejected')
+              ?.reason?.response?.data?.error || 'Some dashboard data could not be loaded.',
+          schools: schools.status === 'fulfilled' ? schools.value.data : undefined,
+          tickets: tickets.status === 'fulfilled' ? tickets.value.data : undefined,
+          grants: grants.status === 'fulfilled' ? grants.value.data.length : undefined,
         });
-      } catch {
-        setStats({
-          schoolsCount: 0,
-          activeGrantsCount: 0,
-          securityAuditsPassed: true,
-        });
-      } finally {
-        setLoading(false);
-      }
+    });
+    return () => {
+      alive = false;
     };
-    fetchStats();
-  }, []);
-
-  const systemMetrics = [
-    { name: 'Gateway API Router', status: 'Online', color: 'text-emerald-400' },
-    { name: 'Primary Database Pool', status: 'Healthy', color: 'text-emerald-400' },
-    { name: 'Redis Cache Cluster', status: 'Healthy', color: 'text-emerald-400' },
-    { name: 'Token Signer Service', status: 'Active', color: 'text-emerald-400' },
-  ];
-
+  }, [attempt]);
+  const schools = data?.schools;
+  const unavailable = data ? 'Unavailable' : 'Loading...';
+  const metrics = [
+    ['Total schools', schools?.length, School, '/schools', 'bg-blue-50 text-blue-700'],
+    [
+      'Students at active schools',
+      schools?.reduce((n, s) => (s.status === 'ACTIVE' ? n + s.studentCount : n), 0),
+      Users,
+      '/schools?status=ACTIVE',
+      'bg-teal-50 text-teal-700',
+    ],
+    [
+      'Open tickets',
+      data?.tickets?.openCount,
+      Ticket,
+      '/support/tickets?status=OPEN',
+      'bg-orange-50 text-orange-700',
+    ],
+    ['Active support grants', data?.grants, KeyRound, '/support', 'bg-violet-50 text-violet-700'],
+  ] as const;
+  const now = new Date();
+  const months = Array.from({ length: 6 }, (_, i) => {
+    const d = new Date(now.getFullYear(), now.getMonth() - 5 + i, 1);
+    return {
+      label: d.toLocaleString('en', { month: 'short' }),
+      count:
+        schools?.filter((s) => {
+          const created = new Date(s.createdAt);
+          return created.getFullYear() === d.getFullYear() && created.getMonth() === d.getMonth();
+        }).length ?? 0,
+    };
+  });
+  const max = Math.max(1, ...months.map((m) => m.count));
+  let offset = 0;
+  const breakdown = states.map((status, i) => {
+    const count = schools?.filter((s) => s.status === status).length ?? 0;
+    const start = offset;
+    offset += (100 * count) / (schools?.length || 1);
+    return { status, count, color: colors[i], segment: colors[i] + ' ' + start + '% ' + offset + '%' };
+  });
   return (
-    <div className="space-y-8">
-      {/* Welcome Banner */}
-      <div className="bg-gradient-to-r from-zinc-900 via-zinc-900 to-slate-950 border border-zinc-800 p-8 rounded-2xl relative overflow-hidden shadow-2xl">
-        <div className="absolute right-0 top-0 w-96 h-96 bg-gradient-to-br from-sky-500/10 to-emerald-500/5 rounded-full blur-3xl pointer-events-none" />
-        <div className="relative z-10 space-y-3">
-          <span className="text-xs font-mono text-sky-400 uppercase tracking-widest bg-sky-950/40 border border-sky-900/40 px-2.5 py-1 rounded-full">
-            Security Clearance Level: PLATFORM_OWNER
-          </span>
-          <h2 className="text-3xl font-bold text-white tracking-tight">
-            Welcome to the Veyho Terminal
-          </h2>
-          <p className="text-zinc-400 max-w-2xl text-sm leading-relaxed">
-            From this interface, you can register new schools, monitor system-wide metadata, and request time-bound support access grants to troubleshoot customer instances safely.
-          </p>
+    <div className="space-y-6">
+      <div className="flex flex-wrap justify-between items-center gap-3">
+        <div>
+          <h1 className="text-2xl font-bold tracking-tight">Platform overview</h1>
+          <p className="muted mt-1">{now.toLocaleDateString('en-IN', { dateStyle: 'full' })}</p>
         </div>
+        <Link className="cta" to="/schools?new=1">
+          <Plus size={17} />
+          Register school
+        </Link>
       </div>
-
-      {/* Stats Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-        {/* Card 1: Schools */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 p-6 rounded-xl hover:border-zinc-700/60 transition-all shadow-lg flex flex-col justify-between group">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">School Registry</span>
-            <div className="w-8 h-8 rounded-lg bg-sky-950/40 border border-sky-900/40 flex items-center justify-center text-sky-400 group-hover:scale-110 transition-transform">
-              <School className="w-4 h-4" />
-            </div>
-          </div>
-          <div>
-            <div className="text-3xl font-bold text-white font-mono mb-1">
-              {loading ? '...' : stats.schoolsCount}
-            </div>
-            <p className="text-zinc-500 text-xs">Registered institutional instances</p>
-          </div>
-        </div>
-
-        {/* Card 2: Support Access */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 p-6 rounded-xl hover:border-zinc-700/60 transition-all shadow-lg flex flex-col justify-between group">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Active Support Session</span>
-            <div className="w-8 h-8 rounded-lg bg-amber-950/40 border border-amber-900/40 flex items-center justify-center text-amber-400 group-hover:scale-110 transition-transform">
-              <Key className="w-4 h-4" />
-            </div>
-          </div>
-          <div>
-            <div className="text-3xl font-bold text-white font-mono mb-1">
-              {loading ? '...' : stats.activeGrantsCount}
-            </div>
-            <p className="text-zinc-500 text-xs">Time-bound access sessions active</p>
-          </div>
-        </div>
-
-        {/* Card 3: Security audits */}
-        <div className="bg-zinc-900/40 border border-zinc-800/80 p-6 rounded-xl hover:border-zinc-700/60 transition-all shadow-lg flex flex-col justify-between group">
-          <div className="flex items-center justify-between mb-4">
-            <span className="text-xs font-semibold uppercase tracking-wider text-zinc-500">Security Clearance</span>
-            <div className="w-8 h-8 rounded-lg bg-emerald-950/40 border border-emerald-900/40 flex items-center justify-center text-emerald-400 group-hover:scale-110 transition-transform">
-              <ShieldCheck className="w-4 h-4" />
-            </div>
-          </div>
-          <div>
-            <div className="text-xl font-bold text-emerald-400 flex items-center gap-1.5 mb-1.5">
-              <span>SECURED</span>
-            </div>
-            <p className="text-zinc-500 text-xs">All API traffic encrypted and audited</p>
-          </div>
-        </div>
-      </div>
-
-      {/* Bottom Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        {/* Quick Actions */}
-        <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-xl space-y-4 shadow-lg lg:col-span-1">
-          <h3 className="text-sm font-semibold uppercase text-zinc-400 tracking-wider mb-2">Quick Commands</h3>
-          
-          <button
-            onClick={() => navigate('/schools')}
-            className="w-full flex items-center justify-between p-3.5 bg-zinc-900/60 hover:bg-zinc-850/80 border border-zinc-800 rounded-lg group transition-all text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-md bg-sky-950/40 text-sky-400 flex items-center justify-center font-bold">
-                +
-              </div>
-              <div>
-                <div className="text-xs font-semibold text-zinc-200">Register School</div>
-                <div className="text-[10px] text-zinc-500">Setup tenant & admin user</div>
-              </div>
-            </div>
-            <ArrowRight className="w-3.5 h-3.5 text-zinc-600 group-hover:translate-x-1 transition-transform" />
-          </button>
-
-          <button
-            onClick={() => navigate('/support')}
-            className="w-full flex items-center justify-between p-3.5 bg-zinc-900/60 hover:bg-zinc-850/80 border border-zinc-800 rounded-lg group transition-all text-left"
-          >
-            <div className="flex items-center gap-3">
-              <div className="w-8 h-8 rounded-md bg-amber-950/40 text-amber-400 flex items-center justify-center">
-                <Key className="w-4 h-4" />
-              </div>
-              <div>
-                <div className="text-xs font-semibold text-zinc-200">Request Support Grant</div>
-                <div className="text-[10px] text-zinc-500">Initiate scoped read access</div>
-              </div>
-            </div>
-            <ArrowRight className="w-3.5 h-3.5 text-zinc-600 group-hover:translate-x-1 transition-transform" />
+      {data && Object.values(data).some((value) => value === undefined) && (
+        <div role="alert" className="bg-amber-50 text-amber-900 rounded-lg p-3">
+          {data.message}{' '}
+          <button className="underline" onClick={() => retry(attempt + 1)}>
+            Retry
           </button>
         </div>
-
-        {/* System Health */}
-        <div className="bg-zinc-900/20 border border-zinc-850 p-6 rounded-xl space-y-4 shadow-lg lg:col-span-2">
-          <div className="flex items-center justify-between mb-2">
-            <h3 className="text-sm font-semibold uppercase text-zinc-400 tracking-wider">System Infrastructure Status</h3>
-            <span className="flex items-center gap-1.5 text-xs text-emerald-400 font-mono">
-              <Activity className="w-3.5 h-3.5 animate-pulse" />
-              All Services Operating
-            </span>
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {systemMetrics.map((metric) => (
-              <div key={metric.name} className="flex items-center justify-between p-3 bg-zinc-950/60 border border-zinc-900/80 rounded-lg">
-                <span className="text-xs text-zinc-400">{metric.name}</span>
-                <span className={`text-[10px] font-mono font-bold ${metric.color} bg-zinc-900 px-2 py-0.5 rounded`}>
-                  {metric.status}
-                </span>
+      )}
+      <div className="grid sm:grid-cols-2 xl:grid-cols-4 gap-4">
+        {metrics.map(([label, n, Icon, to, color]) => (
+          <Link key={label} to={to} className="panel p-5 hover:border-blue-400">
+            <div className="flex justify-between items-center">
+              <div className={'p-2.5 rounded-xl ' + color}>
+                <Icon size={21} />
               </div>
-            ))}
+              <ArrowUpRight size={17} className="text-slate-400" />
+            </div>
+            <p className="mt-4 muted">{label}</p>
+            <p className="text-2xl font-bold mt-1">{n?.toLocaleString('en-IN') ?? unavailable}</p>
+          </Link>
+        ))}
+      </div>
+      <div className="grid xl:grid-cols-[1.6fr_1fr] gap-5">
+        <section className="panel p-6">
+          <h2 className="section-title">School registrations</h2>
+          <p className="muted">Last six months including this month</p>
+          {!schools ? (
+            unavailable
+          ) : (
+            <div className="flex mt-5 h-48 items-end gap-2 border-b bg-[linear-gradient(to_top,#edf1f7_1px,transparent_1px)] bg-[size:100%_25%] mb-7">
+              {months.map((m) => (
+                <div
+                  key={m.label}
+                  className="relative flex-1 h-full flex flex-col justify-end items-center"
+                >
+                  <span className="font-semibold mb-1">{m.count}</span>
+                  <div
+                    className="bg-blue-500 w-2/3 max-w-12 rounded-t-md"
+                    style={{ height: (m.count / max) * 80 + '%' }}
+                  />
+                  <span className="absolute top-full mt-2 text-xs text-slate-500">{m.label}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </section>
+        <section className="panel p-6">
+          <h2 className="section-title">School status</h2>
+          {!schools ? (
+            unavailable
+          ) : (
+            <div className="flex flex-wrap items-center gap-6 mt-6">
+              <div
+                aria-hidden
+                className="mx-auto p-4 rounded-full"
+                style={{
+                  background: schools.length
+                    ? 'conic-gradient(' + breakdown.map((b) => b.segment).join(',') + ')'
+                    : '#eef2f7',
+                }}
+              >
+                <div className="rounded-full bg-white h-28 w-28 grid place-content-center text-center">
+                  <strong className="text-2xl">{schools.length}</strong>
+                  <span className="muted">Schools</span>
+                </div>
+              </div>
+              <div className="flex-1 min-w-32">
+                {breakdown.map((b) => (
+                  <Link
+                    className="flex items-center gap-2 py-2 hover:text-primary"
+                    key={b.status}
+                    to={'/schools?status=' + b.status}
+                  >
+                    <span className="w-2 h-2 rounded-full" style={{ background: b.color }} />
+                    {b.status[0] + b.status.slice(1).toLowerCase()}
+                    <strong className="ml-auto">{b.count}</strong>
+                  </Link>
+                ))}
+              </div>
+            </div>
+          )}
+        </section>
+        <section className="panel p-6">
+          <div className="flex justify-between mb-4">
+            <h2 className="section-title">Recently registered</h2>
+            <Link className="text-primary" to="/schools">
+              All schools
+            </Link>
           </div>
-
-          <div className="p-3 bg-zinc-950/40 border border-zinc-900 rounded-lg flex items-center gap-3 text-xs text-zinc-500 font-mono">
-            <Clock className="w-4 h-4 text-zinc-600" />
-            <span>Last automated platform check passed 4 minutes ago</span>
-          </div>
-        </div>
+          {!schools
+            ? unavailable
+            : !schools.length
+              ? 'No schools registered yet.'
+              : [...schools]
+                  .sort((a, b) => Date.parse(b.createdAt) - Date.parse(a.createdAt))
+                  .slice(0, 5)
+                  .map((s) => (
+                    <Link
+                      className="flex items-center gap-3 border-t py-3 hover:text-primary"
+                      key={s.id}
+                      to={'/schools/' + s.id}
+                    >
+                      <School size={17} className="text-primary" />
+                      <span className="truncate font-medium">{s.name}</span>
+                      <span className="ml-auto muted whitespace-nowrap">
+                        {new Date(s.createdAt).toLocaleDateString('en-IN')}
+                      </span>
+                      <ChevronRight size={15} />
+                    </Link>
+                  ))}
+        </section>
+        <section className="panel p-6">
+          <h2 className="section-title mb-4">Items to review</h2>
+          {(
+            [
+              [
+                'Urgent tickets',
+                data?.tickets?.urgentCount,
+                '/support/tickets?priority=URGENT&status=UNRESOLVED',
+              ],
+              ['Paused schools', schools && breakdown[1].count, '/schools?status=PAUSED'],
+              ['Active support grants', data?.grants, '/support'],
+            ] as const
+          ).map(([label, n, to]) => (
+            <Link
+              className="flex items-center gap-2 py-3 border-t hover:text-primary"
+              key={label}
+              to={to}
+            >
+              {label}
+              <strong className="ml-auto">{n ?? unavailable}</strong>
+              <ChevronRight size={15} />
+            </Link>
+          ))}
+        </section>
       </div>
     </div>
   );
-};
+}

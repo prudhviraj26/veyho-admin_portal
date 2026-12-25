@@ -1,8 +1,10 @@
+import { Subscriptions } from './pages/dashboard/Subscriptions';
 import React from 'react';
 import { BrowserRouter as Router, Routes, Route, Navigate } from 'react-router-dom';
 import { AuthProvider, useAuth } from './context/AuthContext';
 import { Login } from './pages/login/Login';
 import { DashboardLayout } from './pages/dashboard/DashboardLayout';
+import { Operations } from './pages/dashboard/Operations';
 import { Overview } from './pages/dashboard/Overview';
 import { SchoolRegistry } from './pages/schools/SchoolRegistry';
 import { SupportGrants } from './pages/support/SupportGrants';
@@ -15,8 +17,8 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) =
 
   if (loading) {
     return (
-      <div className="min-h-screen bg-black flex items-center justify-center text-zinc-500 font-mono text-xs">
-        CONNECTING TO TERMINAL GATEWAY...
+      <div className="min-h-screen bg-background flex items-center justify-center text-zinc-500 font-mono text-xs">
+        Loading Veyho...
       </div>
     );
   }
@@ -52,7 +54,7 @@ function App() {
             }
           />
           <Route
-            path="/schools"
+            path="/schools/:id?"
             element={
               <LayoutWrapper>
                 <SchoolRegistry />
@@ -80,6 +82,22 @@ function App() {
             element={
               <LayoutWrapper>
                 <SupportGrants />
+              </LayoutWrapper>
+            }
+          />
+          <Route
+            path="/operations"
+            element={
+              <LayoutWrapper>
+                <Operations />
+              </LayoutWrapper>
+            }
+          />
+          <Route
+            path="/subscriptions"
+            element={
+              <LayoutWrapper>
+                <Subscriptions />
               </LayoutWrapper>
             }
           />

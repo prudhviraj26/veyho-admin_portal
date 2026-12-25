@@ -127,35 +127,48 @@ export const SupportGrants: React.FC = () => {
     }
   };
 
+  const [revoking, setRevoking] = useState<SupportGrant | null>(null);
+  const revokeDialog = React.useRef<HTMLDialogElement>(null);
   const handleRevoke = async (id: string) => {
-    if (!window.confirm('Are you sure you want to immediately revoke this support access grant? This will log out any active session targeting this school.')) {
-      return;
-    }
-
     try {
       await apiClient.post(`/platform/support-access/revoke/${id}`);
       fetchData();
     } catch {
-      alert('Failed to revoke access grant.');
+      setError('Failed to revoke access grant.');
     }
   };
 
   return (
     <div className="space-y-6">
-      {/* Title Header */}
+      <dialog ref={revokeDialog} className="rounded-xl p-6 max-w-md w-[92vw] text-foreground">
+        <h2 className="section-title">Revoke support access?</h2>
+        <p className="my-4">Active support sessions for {revoking?.school.name} will end immediately.</p>
+        <div className="flex justify-end gap-4">
+          <button onClick={() => revokeDialog.current?.close()}>Cancel</button>
+          <button
+            className="rounded-lg bg-red-600 text-white px-4 py-2"
+            onClick={() => {
+              revokeDialog.current?.close();
+              if (revoking) handleRevoke(revoking.id);
+            }}
+          >
+            Revoke access
+          </button>
+        </div>
+      </dialog>
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div>
-          <h2 className="text-2xl font-bold text-white tracking-tight flex items-center gap-2">
-            <Key className="w-6 h-6 text-amber-500" />
+          <h2 className="text-2xl font-bold text-slate-900 tracking-tight flex items-center gap-2">
+            <Key className="w-6 h-6 text-amber-700" />
             Support Access Grants
           </h2>
-          <p className="text-zinc-500 text-sm">
+          <p className="text-slate-600 text-sm">
             Auditable, temporary access keys allowing operators to resolve customer issues.
           </p>
         </div>
         <button
           onClick={() => setModalOpen(true)}
-          className="bg-amber-600 hover:bg-amber-500 text-white font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-lg shadow-amber-600/10 transition-all text-xs shrink-0 self-start sm:self-center"
+          className="bg-blue-600 hover:bg-blue-700 text-white font-medium px-4 py-2.5 rounded-lg flex items-center gap-2 shadow-lg shadow-amber-600/10 transition-all text-xs shrink-0 self-start sm:self-center"
         >
           <Plus className="w-4 h-4" />
           <span>Request Support Access</span>
@@ -163,33 +176,33 @@ export const SupportGrants: React.FC = () => {
       </div>
 
       {/* Warning Notice */}
-      <div className="p-4 bg-zinc-900/60 border border-zinc-800 rounded-xl flex gap-3 text-xs leading-relaxed max-w-4xl text-zinc-400">
-        <Shield className="w-5 h-5 text-sky-400 shrink-0 mt-0.5" />
+      <div className="p-4 bg-white border border-slate-200 rounded-xl flex gap-3 text-xs leading-relaxed max-w-4xl text-slate-600">
+        <Shield className="w-5 h-5 text-blue-700 shrink-0 mt-0.5" />
         <div>
-          <strong className="text-zinc-200">Zero-Trust Protocol Active:</strong> Every support session creates an immutable audit trail mapping back to your operator account. Downstream portals will display a visual banner to school administrators signaling active internal access.
+          <strong className="text-slate-700">Zero-Trust Protocol Active:</strong> Every support session
+          creates an immutable audit trail mapping back to your operator account. Downstream portals will
+          display a visual banner to school administrators signaling active internal access.
         </div>
       </div>
 
       {/* Grants Table */}
-      <div className="bg-zinc-900/30 border border-zinc-800 rounded-xl overflow-hidden shadow-xl">
+      <div className="bg-white border border-slate-200 rounded-xl overflow-hidden shadow-sm">
         {loading ? (
-          <div className="p-12 text-center text-zinc-500 text-xs font-mono flex items-center justify-center gap-2">
-            <Loader2 className="w-4 h-4 animate-spin text-amber-500" />
+          <div className="p-12 text-center text-slate-600 text-xs tabular-nums flex items-center justify-center gap-2">
+            <Loader2 className="w-4 h-4 animate-spin text-amber-700" />
             LOADING ACTIVE ACCESS GRANTS...
           </div>
         ) : error ? (
-          <div className="p-12 text-center text-red-400 text-xs font-mono">
-            {error}
-          </div>
+          <div className="p-12 text-center text-red-700 text-xs tabular-nums">{error}</div>
         ) : grants.length === 0 ? (
-          <div className="p-12 text-center text-zinc-600 text-xs font-mono">
+          <div className="p-12 text-center text-slate-600 text-xs tabular-nums">
             NO ACTIVE SUPPORT SESSIONS
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs border-collapse">
               <thead>
-                <tr className="bg-zinc-950/50 border-b border-zinc-800 text-zinc-400 font-medium">
+                <tr className="bg-slate-50 border-b border-slate-200 text-slate-600 font-medium">
                   <th className="p-4">Target School</th>
                   <th className="p-4">Audited Operator</th>
                   <th className="p-4">Reason / Purpose</th>
@@ -197,48 +210,58 @@ export const SupportGrants: React.FC = () => {
                   <th className="p-4 text-right">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-zinc-850">
+              <tbody className="divide-y divide-slate-200">
                 {grants.map((g) => {
                   const expiryDate = new Date(g.expiresAt);
                   const timeLeftMs = expiryDate.getTime() - nowMs;
                   const hoursLeft = Math.max(0, Math.ceil(timeLeftMs / (1000 * 60 * 60)));
 
                   return (
-                    <tr key={g.id} className="hover:bg-zinc-900/10 transition-colors">
+                    <tr key={g.id} className="hover:bg-slate-100 transition-colors">
                       <td className="p-4">
-                        <div className="font-semibold text-white text-sm">{g.school.name}</div>
-                        <div className="text-[10px] text-zinc-500 font-mono mt-0.5">{g.schoolId}</div>
+                        <div className="font-semibold text-slate-900 text-sm">{g.school.name}</div>
+                        <div className="text-xs text-slate-600 tabular-nums mt-0.5">{g.schoolId}</div>
                       </td>
                       <td className="p-4">
-                        <div className="text-zinc-200 font-semibold">
-                          {g.platformOwner ? `${g.platformOwner.firstName} ${g.platformOwner.lastName}` : 'Platform Operator'}
+                        <div className="text-slate-700 font-semibold">
+                          {g.platformOwner
+                            ? `${g.platformOwner.firstName} ${g.platformOwner.lastName}`
+                            : 'Platform Operator'}
                         </div>
-                        <div className="text-[10px] text-zinc-500 font-mono">
+                        <div className="text-xs text-slate-600 tabular-nums">
                           {g.platformOwner?.email || '—'}
                         </div>
                       </td>
-                      <td className="p-4 max-w-xs truncate text-zinc-300" title={g.reason}>
+                      <td className="p-4 max-w-xs truncate text-slate-700" title={g.reason}>
                         {g.reason}
                       </td>
                       <td className="p-4">
-                        <div className="flex items-center gap-1.5 text-zinc-300 font-mono">
-                          <Clock className="w-3.5 h-3.5 text-amber-500" />
-                          <span>{hoursLeft} hr{hoursLeft !== 1 && 's'} left</span>
+                        <div className="flex items-center gap-1.5 text-slate-700 tabular-nums">
+                          <Clock className="w-3.5 h-3.5 text-amber-700" />
+                          <span>
+                            {hoursLeft} hr{hoursLeft !== 1 && 's'} left
+                          </span>
                         </div>
-                        <div className="text-[10px] text-zinc-500 mt-0.5">
-                          {expiryDate.toLocaleTimeString(undefined, { hour: '2-digit', minute: '2-digit' })}
+                        <div className="text-xs text-slate-600 mt-0.5">
+                          {expiryDate.toLocaleTimeString(undefined, {
+                            hour: '2-digit',
+                            minute: '2-digit',
+                          })}
                         </div>
                       </td>
                       <td className="p-4 text-right space-x-2">
                         <button
                           onClick={() => enterSupportMode(g.schoolId)}
-                          className="text-[10px] bg-amber-950/40 hover:bg-amber-900/60 text-amber-400 font-semibold px-2.5 py-1.5 rounded border border-amber-900/40 transition-colors"
+                          className="text-xs bg-amber-50 hover:bg-amber-50 text-amber-700 font-semibold px-2.5 py-1.5 rounded border border-amber-200 transition-colors"
                         >
                           Enter Support
                         </button>
                         <button
-                          onClick={() => handleRevoke(g.id)}
-                          className="text-[10px] bg-zinc-900 hover:bg-red-950/20 text-zinc-400 hover:text-red-400 font-semibold px-2.5 py-1.5 rounded border border-zinc-800 transition-colors inline-flex items-center gap-1"
+                          onClick={() => {
+                            setRevoking(g);
+                            revokeDialog.current?.showModal();
+                          }}
+                          className="text-xs bg-white hover:bg-red-50 text-slate-600 hover:text-red-700 font-semibold px-2.5 py-1.5 rounded border border-slate-200 transition-colors inline-flex items-center gap-1"
                         >
                           <Trash2 className="w-3 h-3" />
                           <span>Revoke</span>
@@ -256,27 +279,32 @@ export const SupportGrants: React.FC = () => {
       {/* Request Modal */}
       {modalOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-          <div className="fixed inset-0 bg-black/80 backdrop-blur-sm" onClick={() => setModalOpen(false)} />
-          
-          <div className="relative w-full max-w-md bg-zinc-900 border border-zinc-800 rounded-xl shadow-2xl p-6 overflow-hidden">
+          <div
+            className="fixed inset-0 bg-slate-950/50 backdrop-blur-sm"
+            onClick={() => setModalOpen(false)}
+          />
+
+          <div className="relative w-full max-w-md bg-white border border-slate-200 rounded-xl shadow-2xl p-6 overflow-hidden">
             <button
               onClick={() => setModalOpen(false)}
-              className="absolute right-4 top-4 text-zinc-400 hover:text-white"
+              className="absolute right-4 top-4 text-slate-600 hover:text-slate-900"
             >
               <X className="w-5 h-5" />
             </button>
 
             <form onSubmit={handleCreateGrant} className="space-y-4">
               <div className="mb-2">
-                <h3 className="text-lg font-bold text-white flex items-center gap-2">
-                  <ShieldAlert className="w-5 h-5 text-amber-500" />
+                <h3 className="text-lg font-bold text-slate-900 flex items-center gap-2">
+                  <ShieldAlert className="w-5 h-5 text-amber-700" />
                   Request Access Key
                 </h3>
-                <p className="text-zinc-500 text-xs">Temporary bypass key scoped to one customer database.</p>
+                <p className="text-slate-600 text-xs">
+                  Temporary bypass key scoped to one customer database.
+                </p>
               </div>
 
               {formError && (
-                <div className="p-3 bg-red-950/40 border border-red-800/40 rounded-lg text-red-400 text-xs">
+                <div className="p-3 bg-red-50 border border-red-200 rounded-lg text-red-700 text-xs">
                   {formError}
                 </div>
               )}
@@ -284,12 +312,14 @@ export const SupportGrants: React.FC = () => {
               <div className="space-y-3.5">
                 {/* Select School */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block">Target School</label>
+                  <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                    Target School
+                  </label>
                   <select
                     required
                     value={formData.schoolId}
                     onChange={(e) => setFormData({ ...formData, schoolId: e.target.value })}
-                    className="w-full bg-zinc-950 border border-zinc-850 rounded-lg p-2.5 text-zinc-300 focus:outline-none focus:border-amber-500 text-xs"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700 focus:outline-none focus:border-amber-500 text-xs"
                   >
                     <option value="">-- Choose Target Instance --</option>
                     {schools.map((school) => (
@@ -302,11 +332,13 @@ export const SupportGrants: React.FC = () => {
 
                 {/* Duration */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block">Session Duration</label>
+                  <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                    Session Duration
+                  </label>
                   <select
                     value={formData.duration}
                     onChange={(e) => setFormData({ ...formData, duration: Number(e.target.value) })}
-                    className="w-full bg-zinc-950 border border-zinc-850 rounded-lg p-2.5 text-zinc-300 focus:outline-none focus:border-amber-500 text-xs"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700 focus:outline-none focus:border-amber-500 text-xs"
                   >
                     <option value={1}>1 Hour (Quick fix)</option>
                     <option value={4}>4 Hours (Standard debugging)</option>
@@ -317,7 +349,9 @@ export const SupportGrants: React.FC = () => {
 
                 {/* Audit Reason */}
                 <div className="space-y-1">
-                  <label className="text-[11px] font-semibold text-zinc-400 uppercase tracking-wider block">Reason for Access</label>
+                  <label className="text-xs font-semibold text-slate-600 uppercase tracking-wider block">
+                    Reason for Access
+                  </label>
                   <textarea
                     required
                     rows={3}
@@ -325,7 +359,7 @@ export const SupportGrants: React.FC = () => {
                     value={formData.reason}
                     onChange={(e) => setFormData({ ...formData, reason: e.target.value })}
                     placeholder="Provide specific task description (e.g. Troubleshooting fee receipt pdf layout issues for Springfield)"
-                    className="w-full bg-zinc-950 border border-zinc-850 rounded-lg p-2.5 text-zinc-300 focus:outline-none focus:border-amber-500 text-xs resize-none"
+                    className="w-full bg-slate-50 border border-slate-200 rounded-lg p-2.5 text-slate-700 focus:outline-none focus:border-amber-500 text-xs resize-none"
                   />
                 </div>
               </div>
@@ -334,14 +368,14 @@ export const SupportGrants: React.FC = () => {
                 <button
                   type="button"
                   onClick={() => setModalOpen(false)}
-                  className="px-4 py-2 border border-zinc-800 rounded-lg hover:bg-zinc-850 text-zinc-400 text-xs font-semibold"
+                  className="px-4 py-2 border border-slate-200 rounded-lg hover:bg-slate-100 text-slate-600 text-xs font-semibold"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={requesting}
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-55"
+                  className="px-4 py-2 bg-blue-600 hover:bg-blue-700 text-white rounded-lg text-xs font-semibold flex items-center gap-1.5 disabled:opacity-55"
                 >
                   {requesting ? (
                     <>

@@ -1,7 +1,7 @@
 import axios from 'axios';
 
 export const apiClient = axios.create({
-  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3000/v1',
+  baseURL: import.meta.env.VITE_API_URL || 'http://localhost:3001/v1',
   withCredentials: true,
 });
 
@@ -31,11 +31,18 @@ apiClient.interceptors.request.use((config) => {
 apiClient.interceptors.response.use(
   (response) => response,
   async (error) => {
-    if (error.response?.status === 401) {
+    const token = localStorage.getItem('shq_token');
+    if (
+      error.response?.status === 401 &&
+      token &&
+      error.config?.headers?.Authorization === 'Bearer ' + token &&
+      error.config.url !== '/auth/login'
+    ) {
       // Clear local storage and redirect if unauthenticated
       localStorage.removeItem('shq_token');
       localStorage.removeItem('shq_support_school_id');
+      window.dispatchEvent(new Event('veyho-session-ended'));
     }
     return Promise.reject(error);
-  }
+  },
 );

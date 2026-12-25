@@ -1,225 +1,344 @@
-import React, { useState, useEffect } from 'react';
+import { useState, useEffect, useRef, type ReactNode } from 'react';
+import { Link, NavLink, useLocation } from 'react-router-dom';
+import {
+  CreditCard,
+  Activity,
+  LayoutDashboard,
+  School,
+  Ticket,
+  Bell,
+  KeyRound,
+  Megaphone,
+  Search,
+  PanelLeft,
+  LogOut,
+  X,
+  ChevronDown,
+} from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
-import { useNavigate, useLocation } from 'react-router-dom';
-import { Shield, School, Key, LogOut, Menu, X, Terminal, User as UserIcon, Bell, LifeBuoy } from 'lucide-react';
 import { apiClient } from '../../lib/axios';
 
-interface SidebarItem {
-  name: string;
-  path: string;
-  icon: React.ComponentType<{ className?: string }>;
-  badge?: number;
-}
+const links = [
+  ['Dashboard', '/', LayoutDashboard],
+  ['Schools', '/schools', School],
+  ['Subscriptions', '/subscriptions', CreditCard],
+  ['Support tickets', '/support/tickets', Ticket],
+  ['Support access', '/support', KeyRound],
+  ['Notifications', '/notifications', Megaphone],
+  ['Operations', '/operations', Activity],
+] as const;
 
-export const DashboardLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+type Result = { id: string; name: string };
+type Stats = { openCount: number; urgentCount: number };
+
+export function DashboardLayout({ children }: { children: ReactNode }) {
   const { user, logout } = useAuth();
-  const navigate = useNavigate();
+  const [revoking, setRevoking] = useState(false);
+  const [revokeError, setRevokeError] = useState(false);
+  async function signOutEverywhere() {
+    setRevoking(true);
+    setRevokeError(false);
+    try {
+      await apiClient.post('/auth/logout-all');
+      await logout();
+    } catch {
+      setRevokeError(true);
+    } finally {
+      setRevoking(false);
+    }
+  }
   const location = useLocation();
-  const [mobileOpen, setMobileOpen] = useState(false);
-  const [openTicketsCount, setOpenTicketsCount] = useState<number>(0);
-  // Subscribe to route transitions via `location.pathname` and read current session flag
-  const supportActive = Boolean(location.pathname && localStorage.getItem('shq_support_school_id'));
+  const [compact, collapse] = useState(false);
+  const [stats, setStats] = useState<Stats>();
+  const [query, search] = useState('');
+  const [results, setResults] = useState<Result[]>([]);
+  const [message, setMessage] = useState('');
+  const dialog = useRef<HTMLDialogElement>(null);
+  const drawer = useRef<HTMLDialogElement>(null);
+  const [popup, setPopup] = useState('');
+  const tools = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    let mounted = true;
-    const fetchBadge = async () => {
-      try {
-        const res = await apiClient.get('/platform/support-tickets/stats');
-        if (mounted && typeof res.data?.openCount === 'number') {
-          setOpenTicketsCount(res.data.openCount);
-        }
-      } catch {
-        // non-blocking
+    let alive = true;
+    const refresh = () =>
+      apiClient
+        .get('/platform/support-tickets/stats')
+        .then((r) => {
+          if (alive) setStats(r.data);
+        })
+        .catch(() => {
+          if (alive) setStats(undefined);
+        });
+    refresh();
+    const timer = setInterval(refresh, 30000);
+    return () => {
+      alive = false;
+      clearInterval(timer);
+    };
+  }, []);
+  useEffect(() => {
+    setPopup('');
+    drawer.current?.close();
+    dialog.current?.close();
+    search('');
+  }, [location]);
+  useEffect(() => {
+    const close = (e: Event) => {
+      if (!tools.current?.contains(e.target as Node)) setPopup('');
+    };
+    const key = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setPopup('');
+      if (
+        (e.ctrlKey || e.metaKey) &&
+        e.key === 'k' &&
+        !document.querySelector('dialog[open], .fixed.inset-0')
+      ) {
+        e.preventDefault();
+        dialog.current?.showModal();
       }
     };
-    fetchBadge();
-    const interval = setInterval(fetchBadge, 30000);
+    document.addEventListener('click', close);
+    document.addEventListener('keydown', key);
     return () => {
-      mounted = false;
-      clearInterval(interval);
+      document.removeEventListener('click', close);
+      document.removeEventListener('keydown', key);
     };
-  }, [location.pathname]);
+  }, []);
+  useEffect(() => {
+    const q = query.trim().toLowerCase();
+    setResults([]);
+    setMessage(q ? 'Searching...' : '');
+    if (!q) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      const { signal } = controller;
+      const [schools, tickets] = await Promise.allSettled([
+        apiClient.get('/platform/schools', { signal }),
+        apiClient.get('/platform/support-tickets', { params: { search: q }, signal }),
+      ]);
+      if (signal.aborted) return;
+      const matches: Result[] =
+        schools.status === 'fulfilled'
+          ? schools.value.data
+              .filter((s: Result) => s.name.toLowerCase().includes(q))
+              .slice(0, 5)
+              .map((s: Result) => ({ name: s.name, id: '/schools/' + s.id }))
+          : [];
+      if (tickets.status === 'fulfilled')
+        for (const t of tickets.value.data.tickets.slice(0, 5)) {
+          matches.push({
+            name: t.ticketNumber + ' / ' + t.subject,
+            id: '/support/tickets?q=' + encodeURIComponent(t.ticketNumber),
+          });
+        }
+      setResults(matches);
+      setMessage(
+        schools.status === 'rejected' || tickets.status === 'rejected'
+          ? 'Some results are unavailable.'
+          : matches.length
+            ? ''
+            : 'No matches found.',
+      );
+    }, 300);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [query]);
 
-  const menuItems: SidebarItem[] = [
-    { name: 'Terminal Dashboard', path: '/', icon: Terminal },
-    { name: 'School Registry', path: '/schools', icon: School },
-    { name: 'Support Tickets', path: '/support/tickets', icon: LifeBuoy, badge: openTicketsCount },
-    { name: 'Notifications', path: '/notifications', icon: Bell },
-    { name: 'Support Grants', path: '/support', icon: Key },
-  ];
-
-  const handleLogout = async () => {
-    await logout();
-    navigate('/login');
-  };
-
-  const clearSupportMode = () => {
-    localStorage.removeItem('shq_support_school_id');
-    window.location.reload();
-  };
-
-  return (
-    <div className="min-h-screen bg-black flex text-zinc-300 font-sans">
-      {/* Sidebar for Desktop */}
-      <aside className="hidden md:flex md:w-64 md:flex-col bg-zinc-950 border-r border-zinc-800/80 shrink-0">
-        {/* Brand */}
-        <div className="h-16 flex items-center gap-3 px-6 border-b border-zinc-900">
-          <div className="w-8 h-8 bg-gradient-to-tr from-sky-600 to-emerald-500 rounded-lg flex items-center justify-center shadow-md">
-            <Shield className="w-4 h-4 text-white" />
-          </div>
-          <span className="font-bold text-white tracking-wide bg-gradient-to-r from-zinc-100 to-zinc-400 bg-clip-text text-transparent">
-            Veyho Admin
-          </span>
-        </div>
-
-        {/* Navigation */}
-        <nav className="flex-1 px-4 py-6 space-y-1.5">
-          {menuItems.map((item) => {
-            const isActive = location.pathname === item.path;
-            const Icon = item.icon;
-            return (
-              <button
-                key={item.name}
-                  onClick={() => navigate(item.path)}
-                  className={`w-full flex items-center justify-between px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-                    isActive
-                      ? 'bg-zinc-900 text-white border-l-2 border-sky-500 pl-3.5'
-                      : 'text-zinc-400 hover:text-zinc-200 hover:bg-zinc-900/50'
-                  }`}
-                >
-                  <div className="flex items-center gap-3">
-                    <Icon className={`w-4 h-4 ${isActive ? 'text-sky-400' : 'text-zinc-500'}`} />
-                    <span>{item.name}</span>
-                  </div>
-                  {Boolean(item.badge && item.badge > 0) && (
-                    <span className="px-1.5 py-0.5 text-[10px] font-bold rounded-full bg-rose-500 text-white leading-none">
-                      {item.badge}
-                    </span>
-                  )}
-                </button>
-            );
-          })}
-        </nav>
-
-        {/* User Info / Logout */}
-        <div className="p-4 border-t border-zinc-900 space-y-3 bg-zinc-950">
-          <div className="flex items-center gap-3 px-2">
-            <div className="w-9 h-9 rounded-full bg-zinc-900 border border-zinc-800 flex items-center justify-center">
-              <UserIcon className="w-4.5 h-4.5 text-zinc-400" />
-            </div>
-            <div className="truncate">
-              <div className="text-xs font-semibold text-zinc-200 truncate">
-                {user?.firstName} {user?.lastName}
-              </div>
-              <div className="text-[10px] text-zinc-500 font-mono truncate">
-                {user?.email}
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={handleLogout}
-            className="w-full flex items-center justify-center gap-2 px-4 py-2.5 bg-zinc-900 hover:bg-red-950/20 hover:text-red-400 text-zinc-400 rounded-lg text-xs font-medium border border-zinc-800/60 transition-all"
-          >
-            <LogOut className="w-3.5 h-3.5" />
-            <span>Terminate Session</span>
-          </button>
-        </div>
-      </aside>
-
-      {/* Mobile Drawer */}
-      {mobileOpen && (
-        <div className="fixed inset-0 z-50 flex md:hidden">
-          <div className="fixed inset-0 bg-black/60 backdrop-blur-sm" onClick={() => setMobileOpen(false)} />
-          <aside className="relative flex w-64 max-w-xs flex-col bg-zinc-950 border-r border-zinc-800 p-4">
-            <div className="flex items-center justify-between mb-6">
-              <span className="font-bold text-white">Veyho Admin</span>
-              <button onClick={() => setMobileOpen(false)} className="text-zinc-400 hover:text-white">
-                <X className="w-5 h-5" />
-              </button>
-            </div>
-            <nav className="flex-1 space-y-1">
-              {menuItems.map((item) => {
-                const isActive = location.pathname === item.path;
-                const Icon = item.icon;
-                return (
-                  <button
-                    key={item.name}
-                    onClick={() => {
-                      navigate(item.path);
-                      setMobileOpen(false);
-                    }}
-                    className={`w-full flex items-center gap-3 px-4 py-3 rounded-lg text-sm font-medium transition-all ${
-                      isActive ? 'bg-zinc-900 text-white' : 'text-zinc-400 hover:text-white hover:bg-zinc-900/50'
-                    }`}
-                  >
-                    <Icon className="w-4 h-4 text-zinc-500" />
-                    {item.name}
-                  </button>
-                );
-              })}
-            </nav>
-            <div className="pt-4 border-t border-zinc-900 space-y-3">
-              <button
-                onClick={handleLogout}
-                className="w-full flex items-center justify-center gap-2 px-4 py-2 bg-zinc-900 text-zinc-400 rounded-lg text-xs font-medium border border-zinc-800"
-              >
-                <LogOut className="w-3.5 h-3.5" />
-                <span>Logout</span>
-              </button>
-            </div>
-          </aside>
-        </div>
-      )}
-
-      {/* Main Content Area */}
-      <div className="flex-1 flex flex-col min-w-0">
-        {/* Top Header */}
-        <header className="h-16 bg-zinc-950/40 backdrop-blur-md border-b border-zinc-900 flex items-center justify-between px-4 md:px-8 shrink-0 relative z-20">
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setMobileOpen(true)}
-              className="md:hidden text-zinc-400 hover:text-white"
-            >
-              <Menu className="w-5 h-5" />
-            </button>
-            <div className="hidden md:flex items-center gap-2 text-zinc-500 text-xs font-mono">
-              <span className="text-zinc-600">STATUS:</span>
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse" />
-              <span className="text-emerald-400 uppercase font-semibold">Terminal Active</span>
-            </div>
-          </div>
-
-          {/* Active Support Access Warning Banner in Header */}
-          {supportActive && (
-            <div className="flex items-center gap-3 bg-amber-950/40 border border-amber-800/40 px-4 py-1.5 rounded-lg text-xs text-amber-300 shadow-md">
-              <span className="relative flex h-2 w-2">
-                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-amber-400 opacity-75"></span>
-                <span className="relative inline-flex rounded-full h-2 w-2 bg-amber-500"></span>
-              </span>
-              <span>
-                Support Session Active
-              </span>
-              <button
-                onClick={clearSupportMode}
-                className="text-[10px] bg-amber-900/60 hover:bg-amber-800 text-white font-semibold px-2 py-0.5 rounded border border-amber-700/60 transition-colors"
-              >
-                Exit Session
-              </button>
-            </div>
-          )}
-
-          <div className="flex items-center gap-4 text-xs">
-            <span className="bg-zinc-900 px-3 py-1.5 rounded-full border border-zinc-800/60 text-zinc-400 font-mono">
-              v1.0.0-terminal
+  function navigation(small: boolean) {
+    return (
+      <nav className="flex h-full overflow-y-auto flex-col p-3 text-slate-300 bg-[#0d2041]">
+        <Link
+          to="/"
+          aria-label="Veyho Admin"
+          className="flex gap-3 items-center px-1 py-3 mb-7 text-white"
+        >
+          <img width="38" src="/favicon.svg" alt="" />
+          {!small && (
+            <span className="text-xl font-bold tracking-tight">
+              Veyho <span className="text-blue-200 font-normal">Admin</span>
             </span>
+          )}
+        </Link>
+        {links.map(([name, path, Icon], i) => (
+          <div key={path}>
+            {(i === 0 || i === 3) && !small && (
+              <p className="text-xs font-semibold uppercase tracking-widest px-3 mb-3 text-slate-400">
+                {i ? 'Operations' : 'Workspace'}
+              </p>
+            )}
+            <NavLink
+              to={path}
+              end={path !== '/schools'}
+              title={name}
+              className={({ isActive }) =>
+                'flex items-center gap-3 px-3 py-3 rounded-lg font-medium ' +
+                (isActive ? 'bg-primary text-white' : 'hover:bg-white/10') +
+                (i === 2 ? ' mb-8' : ' mb-1')
+              }
+            >
+              <Icon size={19} />
+              {!small && name}
+              {!small && i === 3 && !!stats?.openCount && (
+                <span className="ml-auto rounded-md bg-white/15 px-2">{stats.openCount}</span>
+              )}
+            </NavLink>
+          </div>
+        ))}
+        <button
+          className="mt-auto flex items-center gap-3 p-3 hover:text-white"
+          title="Sign out"
+          onClick={() => logout()}
+        >
+          <LogOut size={19} />
+          {!small && 'Sign out'}
+        </button>
+      </nav>
+    );
+  }
+  return (
+    <div className="flex min-h-screen">
+      <aside
+        className={'hidden lg:block sticky top-0 h-screen shrink-0 ' + (compact ? 'w-[70px]' : 'w-60')}
+      >
+        {navigation(compact)}
+      </aside>
+      <dialog
+        ref={drawer}
+        className="m-0 w-64 h-dvh max-h-none bg-transparent"
+        onClick={(e) => {
+          if (e.target === drawer.current) drawer.current.close();
+        }}
+      >
+        <button
+          className="absolute right-2 top-6 text-white"
+          aria-label="Close menu"
+          onClick={() => drawer.current?.close()}
+        >
+          <X />
+        </button>
+        {navigation(false)}
+      </dialog>
+      <div className="flex-1 min-w-0">
+        <header className="sticky top-0 z-30 bg-white border-b px-4 lg:px-8 h-[72px] flex items-center gap-4">
+          <button
+            aria-label="Toggle navigation"
+            onClick={() => (innerWidth < 1024 ? drawer.current?.showModal() : collapse(!compact))}
+          >
+            <PanelLeft size={20} />
+          </button>
+          <button
+            aria-label="Search schools and tickets"
+            className="flex gap-3 items-center sm:w-80 sm:rounded-lg sm:px-3 sm:py-2 sm:bg-slate-50 sm:border text-slate-500"
+            onClick={() => dialog.current?.showModal()}
+          >
+            <Search size={17} />
+            <span className="hidden sm:block">Search schools or tickets</span>
+            <kbd className="hidden sm:block ml-auto text-xs">Ctrl K</kbd>
+          </button>
+          <div ref={tools} className="relative ml-auto flex items-center gap-4">
+            <span className="hidden xl:block text-xs rounded-md border px-2 py-1 text-slate-600">
+              {import.meta.env.MODE}
+            </span>
+            <button
+              className="relative"
+              aria-label="Support alerts"
+              aria-expanded={popup === 'alerts'}
+              onClick={() => setPopup(popup === 'alerts' ? '' : 'alerts')}
+            >
+              <Bell size={20} />
+              {!!stats?.urgentCount && (
+                <span className="absolute right-0 top-0 h-2 w-2 rounded-full bg-red-500" />
+              )}
+            </button>
+            <button
+              className="flex items-center gap-2 border-l pl-4"
+              aria-label="Account"
+              aria-expanded={popup === 'account'}
+              onClick={() => setPopup(popup === 'account' ? '' : 'account')}
+            >
+              <span className="bg-blue-50 text-primary font-semibold rounded-full p-2">
+                {user?.firstName?.[0]}
+                {user?.lastName?.[0]}
+              </span>
+              <span className="hidden md:block font-semibold">
+                {user?.firstName} {user?.lastName}
+              </span>
+              <ChevronDown size={15} />
+            </button>
+            {popup && (
+              <div className="panel absolute right-0 top-12 w-64 p-4 space-y-3 shadow-lg">
+                {popup === 'account' ? (
+                  <>
+                    <p className="break-all">{user?.email}</p>
+                    <button className="text-primary" onClick={() => logout()}>
+                      Sign out
+                    </button>
+                    <button
+                      className="block text-red-700"
+                      disabled={revoking}
+                      onClick={signOutEverywhere}
+                    >
+                      Sign out everywhere
+                    </button>
+                    {revokeError && <p role="alert">Could not confirm sign-out. Please retry.</p>}
+                  </>
+                ) : (
+                  <>
+                    <strong>Support alerts</strong>
+                    <p>
+                      {stats
+                        ? stats.openCount + ' open tickets / ' + stats.urgentCount + ' urgent'
+                        : 'Ticket counts unavailable'}
+                    </p>
+                    <Link className="block text-primary" to="/support/tickets">
+                      View tickets
+                    </Link>
+                  </>
+                )}
+              </div>
+            )}
           </div>
         </header>
-
-        {/* Page Body */}
-        <main className="flex-1 overflow-y-auto p-4 md:p-8 bg-zinc-950/10">
-          {children}
-        </main>
+        {localStorage.getItem('shq_support_school_id') && (
+          <button
+            className="w-full p-2 bg-amber-100"
+            onClick={() => {
+              localStorage.removeItem('shq_support_school_id');
+              window.location.reload();
+            }}
+          >
+            Support session active &middot; Exit session
+          </button>
+        )}
+        <main className="max-w-[1600px] mx-auto p-4 lg:p-8">{children}</main>
       </div>
+      <dialog
+        ref={dialog}
+        aria-label="Search"
+        className="w-[min(94vw,540px)] rounded-2xl p-5 text-foreground"
+      >
+        <div className="flex gap-3 items-center">
+          <Search size={18} />
+          <input
+            aria-label="School or ticket"
+            className="flex-1 min-w-0 py-2"
+            placeholder="Search schools or tickets"
+            value={query}
+            onChange={(e) => search(e.target.value)}
+          />
+          <button aria-label="Close search" onClick={() => dialog.current?.close()}>
+            <X />
+          </button>
+        </div>
+        <p role="status">{message}</p>
+        {results.map((r) => (
+          <Link key={r.id} className="block border-t p-3 hover:bg-blue-50" to={r.id}>
+            {r.name}
+          </Link>
+        ))}
+      </dialog>
     </div>
   );
-};
+}

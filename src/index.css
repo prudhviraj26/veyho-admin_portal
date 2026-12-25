@@ -4,33 +4,71 @@
 
 @layer base {
   :root {
-    --background: 224 71% 4%;
-    --foreground: 213 31% 91%;
-
-    --muted: 223 47% 11%;
-    --muted-foreground: 215.4 16.3% 65.9%;
-
-    --popover: 224 71% 4%;
-    --popover-foreground: 213 31% 91%;
-
-    --border: 223 47% 16%;
-    --input: 223 47% 16%;
-
-    --card: 224 71% 4%;
-    --card-foreground: 213 31% 91%;
-
-    --ring: 215 20.2% 65.1%;
-    
-    --accent: 223 47% 12%;
-    --accent-foreground: 210 40% 98%;
+    --background: 218 42% 97%;
+    --foreground: 219 52% 17%;
+    --muted: 215 35% 96%;
+    --muted-foreground: 215 19% 42%;
+    --popover: 0 0% 100%;
+    --popover-foreground: var(--foreground);
+    --border: 216 30% 89%;
+    --input: 216 25% 80%;
+    --card: 0 0% 100%;
+    --card-foreground: var(--foreground);
+    --ring: 216 82% 51%;
+    --accent: 216 90% 96%;
+    --accent-foreground: 216 80% 38%;
   }
-}
-
-@layer base {
   * {
     @apply border-border;
   }
   body {
-    @apply bg-background text-foreground antialiased font-sans;
+    @apply bg-background text-foreground antialiased font-sans text-sm;
   }
+  :focus-visible {
+    outline: 2px solid #3687f8;
+    outline-offset: 2px;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  th {
+    @apply bg-slate-50 text-left;
+  }
+}
+@layer components {
+  .panel {
+    @apply bg-white rounded-2xl border shadow-sm;
+  }
+  .cta {
+    @apply inline-flex justify-center items-center gap-2 rounded-lg bg-primary hover:bg-blue-700 text-white px-4 py-2.5 font-semibold disabled:opacity-50;
+  }
+  .field {
+    @apply rounded-lg bg-white border border-input px-3 py-2 text-sm min-w-0;
+  }
+  .section-title {
+    @apply text-base font-semibold tracking-tight;
+  }
+  .muted {
+    @apply text-slate-500 text-sm;
+  }
+}
+main :is(input:not([type='checkbox'], [type='radio']), select, textarea) {
+  font-size: 14px;
+  min-height: 40px;
+}
+main table {
+  font-variant-numeric: tabular-nums;
+}
+main td {
+  font-size: 13px;
+}
+main th {
+  white-space: nowrap;
+}
+main [class*='fixed inset-0']:has(> div.relative) > div.relative {
+  max-height: 92dvh;
+  overflow-y: auto;
+}
+dialog::backdrop {
+  background: #08173380;
 }

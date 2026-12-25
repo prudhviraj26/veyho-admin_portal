@@ -3,7 +3,7 @@ import { useNavigate, Navigate } from 'react-router-dom';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient } from '../../lib/axios';
 import { getApiErrorMessage } from '../../lib/errors';
-import { Shield, Mail, Lock, Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
+import { Eye, EyeOff, Loader2, ArrowRight } from 'lucide-react';
 
 export const Login: React.FC = () => {
   const { login, isAuthenticated } = useAuth();
@@ -52,99 +52,95 @@ export const Login: React.FC = () => {
   };
 
   return (
-    <div className="min-h-screen bg-[radial-gradient(ellipse_at_top_right,_var(--tw-gradient-stops))] from-slate-900 via-zinc-950 to-black flex items-center justify-center p-4 relative overflow-hidden">
-      {/* Background Glows */}
-      <div className="absolute top-0 right-1/4 w-[400px] h-[400px] bg-sky-500/10 rounded-full blur-[100px] pointer-events-none" />
-      <div className="absolute bottom-0 left-1/4 w-[450px] h-[450px] bg-emerald-500/5 rounded-full blur-[120px] pointer-events-none" />
-
-      {/* Login Card */}
-      <div className="w-full max-w-md bg-zinc-900/60 backdrop-blur-xl border border-zinc-800/80 p-8 rounded-2xl shadow-[0_0_50px_rgba(0,0,0,0.8)] relative z-10 transition-all duration-300 hover:border-zinc-700/60">
-        
-        {/* Header */}
-        <div className="flex flex-col items-center mb-8">
-          <div className="w-14 h-14 bg-gradient-to-tr from-sky-600 to-emerald-500 rounded-xl flex items-center justify-center shadow-lg shadow-sky-500/20 mb-4 animate-pulse">
-            <Shield className="w-7 h-7 text-white" />
-          </div>
-          <h1 className="text-2xl font-bold bg-gradient-to-r from-sky-400 via-teal-300 to-emerald-400 bg-clip-text text-transparent tracking-tight">
-            Veyho Platform
-          </h1>
-          <p className="text-zinc-500 text-xs mt-1 font-mono uppercase tracking-widest">
-            Internal Operations Portal
+    <div className="min-h-dvh grid lg:grid-cols-2 bg-white">
+      <section className="relative overflow-hidden hidden lg:flex flex-col justify-center p-[8vw] bg-[#0c2145] text-white">
+        <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_bottom_right,#1659bb,transparent_70%)]" />
+        <div className="relative mb-32">
+          <img src="/favicon.svg" alt="" width="60" />
+          <h1 className="text-5xl font-bold mt-6 tracking-tight">Veyho Admin</h1>
+          <p className="mt-4 text-xl text-blue-100 leading-relaxed">
+            Manage schools, respond to support requests and share updates across Veyho Campus.
           </p>
         </div>
-
-        {/* Error Alert */}
-        {error && (
-          <div className="mb-6 p-3 bg-red-950/40 border border-red-800/60 rounded-lg text-red-400 text-sm flex items-start gap-2">
-            <span className="font-semibold">Error:</span> {error}
+        <svg
+          aria-hidden="true"
+          viewBox="0 0 640 220"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="2"
+          className="absolute bottom-0 left-0 w-full text-blue-200/50"
+        >
+          <path d="M0 210H640M70 210V110H230V90L320 42L410 90V110H570V210M230 210V110H410V210M320 42V6L360 16L320 26M290 210V154H350V210M320 154V210M52 110H230M410 110H588" />
+          <circle cx="320" cy="82" r="15" />
+          <path d="M320 72V82L328 87" />
+          {[94, 148, 202, 454, 508, 562].map((x) => (
+            <path
+              key={x}
+              transform={'translate(' + (x - 12) + ' 132)'}
+              d="M0 0h14v19H0zM0 38h14v19H0z"
+            />
+          ))}
+        </svg>
+      </section>
+      <div className="flex items-center justify-center px-6 py-12">
+        <form className="w-full max-w-sm space-y-6" onSubmit={handleSubmit}>
+          <div className="lg:hidden flex items-center gap-2 font-bold text-lg">
+            <img src="/favicon.svg" alt="" width="36" />
+            Veyho Admin
           </div>
-        )}
-
-        {/* Form */}
-        <form onSubmit={handleSubmit} className="space-y-5">
-          {/* Email field */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-zinc-400 tracking-wide block">
-              Operator Email
+          <div>
+            <h2 className="font-bold text-3xl tracking-tight">Sign in</h2>
+            <p className="muted mt-2">Use your Veyho platform administrator account.</p>
+          </div>
+          {error && (
+            <p role="alert" className="bg-red-50 text-red-800 p-3 rounded-lg">
+              {error}
+            </p>
+          )}
+          <label className="block font-medium">
+            Email address
+            <input
+              required
+              type="email"
+              autoComplete="username"
+              className="field w-full mt-2 h-12"
+              value={email}
+              onChange={(e) => setEmail(e.target.value)}
+            />
+          </label>
+          <div>
+            <label htmlFor="password" className="font-medium">
+              Password
             </label>
-            <div className="relative group">
-              <Mail className="absolute left-3.5 top-3.5 w-4 h-4 text-zinc-500 transition-colors group-focus-within:text-sky-400" />
+            <div className="relative mt-2">
               <input
-                type="email"
+                id="password"
                 required
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                placeholder="operator@veyho.com"
-                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-lg py-3 pl-11 pr-4 text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition-all text-sm font-sans"
-              />
-            </div>
-          </div>
-
-          {/* Password field */}
-          <div className="space-y-1.5">
-            <label className="text-xs font-semibold text-zinc-400 tracking-wide block">
-              Access Code
-            </label>
-            <div className="relative group">
-              <Lock className="absolute left-3.5 top-3.5 w-4 h-4 text-zinc-500 transition-colors group-focus-within:text-sky-400" />
-              <input
+                autoComplete="current-password"
+                className="field w-full pr-12 h-12"
                 type={showPassword ? 'text' : 'password'}
-                required
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
-                placeholder="••••••••"
-                className="w-full bg-zinc-950/80 border border-zinc-800 rounded-lg py-3 pl-11 pr-11 text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-sky-500 focus:ring-1 focus:ring-sky-500/20 transition-all text-sm font-sans"
               />
               <button
                 type="button"
+                aria-label={showPassword ? 'Hide password' : 'Show password'}
+                className="absolute right-4 top-3.5 text-slate-500"
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3.5 top-3.5 text-zinc-500 hover:text-zinc-300 focus:outline-none"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? <EyeOff size={19} /> : <Eye size={19} />}
               </button>
             </div>
           </div>
-
-          {/* Security Banner */}
-          <div className="p-3 bg-zinc-950/50 border border-zinc-800/40 rounded-lg text-[11px] text-zinc-500 leading-relaxed font-mono">
-            ℹ This system is restricted to authorized Veyho personnel. All actions, logins, and IP addresses are audited for security compliance.
-          </div>
-
-          {/* Submit Button */}
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full bg-gradient-to-r from-sky-600 to-emerald-600 hover:from-sky-500 hover:to-emerald-500 text-white font-medium py-3 rounded-lg flex items-center justify-center gap-2 transition-all duration-300 shadow-lg shadow-sky-600/15 focus:outline-none disabled:opacity-50 disabled:cursor-not-allowed group text-sm"
-          >
+          <button disabled={loading} className="cta w-full h-12">
             {loading ? (
               <>
-                <Loader2 className="w-4 h-4 animate-spin" />
-                <span>Verifying credentials...</span>
+                <Loader2 className="animate-spin" size={18} />
+                Signing in...
               </>
             ) : (
               <>
-                <span>Sign In to Terminal</span>
-                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" />
+                Sign in <ArrowRight size={18} />
               </>
             )}
           </button>

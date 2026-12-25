@@ -14,7 +14,7 @@ export default {
         background: "hsl(var(--background))",
         foreground: "hsl(var(--foreground))",
         primary: {
-          DEFAULT: "#1F4E78", // Veyho Brand Blue
+          DEFAULT: "#1565D8", // Veyho Brand Blue
           foreground: "#ffffff",
         },
         secondary: {
@@ -43,7 +43,7 @@ export default {
         }
       },
       fontFamily: {
-        sans: ["Inter", "sans-serif"],
+        sans: ["Inter", "Segoe UI", "system-ui", "sans-serif"],
         mono: ["JetBrains Mono", "monospace"],
       }
     },

@@ -1,5 +1,6 @@
 import { Request, Response, NextFunction } from 'express';
 import jwt from 'jsonwebtoken';
+import prisma from '../prisma';
 import fs from 'fs';
 
 export interface AuthenticatedRequest extends Request {
@@ -36,7 +37,7 @@ export function getJwtKeys(): { privateKey: string; publicKey: string } {
   return { privateKey, publicKey };
 }
 
-export function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
+export async function requireAuth(req: AuthenticatedRequest, res: Response, next: NextFunction) {
   const authHeader = req.headers.authorization;
   if (!authHeader || !authHeader.startsWith('Bearer ')) {
     return res.status(401).json({ error: 'Unauthorized: No token provided' });
@@ -45,17 +46,48 @@ export function requireAuth(req: AuthenticatedRequest, res: Response, next: Next
   const token = authHeader.split(' ')[1];
   try {
     const { publicKey } = getJwtKeys();
-    const decoded = jwt.verify(token, publicKey, { algorithms: ['RS256'] }) as jwt.JwtPayload & {
+    const decoded = jwt.verify(token, publicKey, {
+      algorithms: ['RS256'],
+      issuer: 'veyho-admin',
+      audience: 'platform-portal',
+    }) as jwt.JwtPayload & {
       id?: string;
       email?: string;
       isPlatformOwner?: boolean;
       roles?: string[];
     };
-    const isOwner = Boolean(decoded.isPlatformOwner) || (Array.isArray(decoded.roles) && decoded.roles.includes('platform_owner'));
+    const isOwner =
+      Boolean(decoded.isPlatformOwner) ||
+      (Array.isArray(decoded.roles) && decoded.roles.includes('platform_owner'));
     const userId = decoded.id || decoded.sub;
     const userEmail = decoded.email;
-    if (!isOwner || !userId || !userEmail) {
-      return res.status(403).json({ error: 'Forbidden: Access denied' });
+    if (
+      !isOwner ||
+      !userId ||
+      !userEmail ||
+      decoded.type !== 'access' ||
+      !Number.isSafeInteger(decoded.version)
+    ) {
+      return res.status(401).json({ error: 'Sign in again to continue.' });
+    }
+    try {
+      const owner = await prisma.platformOwner.findUnique({
+        where: { id: userId },
+        select: {
+          id: true,
+          email: true,
+          firstName: true,
+          lastName: true,
+          status: true,
+          updatedAt: true,
+        },
+      });
+      if (!owner || owner.status !== 'active' || owner.updatedAt.getTime() !== decoded.version) {
+        return res.status(401).json({ error: 'Session expired. Sign in again.' });
+      }
+      res.locals.owner = owner;
+    } catch {
+      return res.status(503).json({ error: 'Admin account service unavailable. Please retry.' });
     }
     req.user = {
       id: userId,

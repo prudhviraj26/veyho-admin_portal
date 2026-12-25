@@ -29,10 +29,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    const end = () => setUser(null);
+    const changed = (e: StorageEvent) => {
+      if (e.key === 'shq_token' || e.key === null) {
+        if (localStorage.getItem('shq_token')) window.location.reload();
+        else end();
+      }
+    };
+    window.addEventListener('storage', changed);
+    window.addEventListener('veyho-session-ended', end);
     const initAuth = async () => {
+      const token = localStorage.getItem('shq_token');
+      if (!token) {
+        setLoading(false);
+        return;
+      }
       try {
         const res = await apiClient.get('/auth/me');
-        if (res.data?.user && (res.data.user.role === 'platform_owner' || res.data.user.roles.includes('platform_owner'))) {
+        if (token !== localStorage.getItem('shq_token')) return;
+        if (
+          res.data?.user &&
+          (res.data.user.role === 'platform_owner' || res.data.user.roles.includes('platform_owner'))
+        ) {
           setUser(res.data.user);
         } else {
           setUser(null);
@@ -44,6 +62,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       }
     };
     void initAuth();
+    return () => {
+      window.removeEventListener('storage', changed);
+      window.removeEventListener('veyho-session-ended', end);
+    };
   }, []);
 
   const checkAuth = async () => {
@@ -72,14 +94,17 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = async () => {
+    const token = localStorage.getItem('shq_token');
     try {
-      await apiClient.post('/auth/logout');
+      await apiClient.post('/auth/logout', undefined, { timeout: 4000 });
     } catch {
       // ignore
     } finally {
-      localStorage.removeItem('shq_token');
-      localStorage.removeItem('shq_support_school_id');
-      setUser(null);
+      if (localStorage.getItem('shq_token') === token) {
+        localStorage.removeItem('shq_token');
+        localStorage.removeItem('shq_support_school_id');
+        setUser(null);
+      }
     }
   };
 

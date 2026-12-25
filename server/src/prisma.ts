@@ -5,8 +5,11 @@ import dotenv from 'dotenv';
 
 dotenv.config();
 
-const connectionString = process.env.DATABASE_URL;
-const pool = new Pool({ connectionString });
+const connectionString = process.env.PLATFORM_DATABASE_URL;
+if (!connectionString || new URL(connectionString).pathname === '/campus') {
+  throw new Error('Configure a dedicated PLATFORM_DATABASE_URL');
+}
+const pool = new Pool({ connectionString, max: 5, connectionTimeoutMillis: 10000 });
 const adapter = new PrismaPg(pool);
 
 const prisma = new PrismaClient({ adapter });
